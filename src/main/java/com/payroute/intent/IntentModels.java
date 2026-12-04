@@ -39,6 +39,7 @@ public final class IntentModels {
 
     public record PaymentAttemptView(
             String psp,
+            String operation,
             int attemptNo,
             String state,
             String errorCode,
@@ -48,6 +49,7 @@ public final class IntentModels {
         public static PaymentAttemptView from(PaymentAttemptEntity entity) {
             return new PaymentAttemptView(
                     entity.getPsp(),
+                    entity.getOperation(),
                     entity.getAttemptNo(),
                     entity.getState(),
                     entity.getErrorCode(),

@@ -1,6 +1,7 @@
 package com.payroute;
 
 import com.payroute.api.security.Role;
+import com.payroute.intent.CaptureFlowHooks;
 import com.payroute.intent.ConfirmFlowHooks;
 import com.payroute.intent.IntentModels.PaymentIntentView;
 import com.payroute.intent.MerchantStatus;
@@ -55,6 +56,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ConfirmPaymentIntegrationTest extends AbstractPostgresIntegrationTest {
 
     private static final AtomicBoolean THROW_AFTER_ATTEMPT = new AtomicBoolean();
+    private static final AtomicBoolean THROW_AFTER_CAPTURE_ATTEMPT = new AtomicBoolean();
     private static final GenericContainer<?> SIMULATOR = new GenericContainer<>(
             new ImageFromDockerfile().withFileFromPath(".", Path.of("simulator"))
     )
@@ -64,6 +66,34 @@ class ConfirmPaymentIntegrationTest extends AbstractPostgresIntegrationTest {
 
     static {
         SIMULATOR.start();
+    }
+
+    private List<Integer> parallelCaptures(Fixture fixture, int workers) throws Exception {
+        ExecutorService executor = Executors.newFixedThreadPool(workers);
+        CountDownLatch ready = new CountDownLatch(workers);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<Integer>> futures = new ArrayList<>();
+        try {
+            for (int index = 0; index < workers; index++) {
+                futures.add(executor.submit(() -> {
+                    ready.countDown();
+                    if (!start.await(10, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("Start barrier timed out");
+                    }
+                    return capture(fixture).getStatusCode().value();
+                }));
+            }
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            List<Integer> statuses = new ArrayList<>();
+            for (Future<Integer> future : futures) {
+                statuses.add(future.get(30, TimeUnit.SECONDS));
+            }
+            return statuses;
+        } finally {
+            start.countDown();
+            executor.shutdownNow();
+        }
     }
 
     @Autowired
@@ -84,6 +114,7 @@ class ConfirmPaymentIntegrationTest extends AbstractPostgresIntegrationTest {
     @BeforeEach
     void resetSimulator() {
         THROW_AFTER_ATTEMPT.set(false);
+        THROW_AFTER_CAPTURE_ATTEMPT.set(false);
         simulatorPost("/sim/reset", null);
         simulatorConfig("approve", 0);
     }
@@ -335,6 +366,246 @@ class ConfirmPaymentIntegrationTest extends AbstractPostgresIntegrationTest {
         assertThat(authorisationsHeld()).isEqualTo(1);
     }
 
+    @Test
+    void successfulCaptureCommitsIntentAttemptAndLedgerTogether() {
+        Fixture fixture = fixture(true);
+        assertThat(confirm(fixture).getStatusCode().value()).isEqualTo(200);
+        captureSimulatorConfig("capture_success", 0);
+
+        ResponseEntity<Map> captured = capture(fixture);
+        int requestsAfterCapture = captureRequestsReceived();
+        ResponseEntity<Map> repeated = capture(fixture);
+
+        assertThat(captured.getStatusCode().value()).isEqualTo(200);
+        assertThat(captured.getBody().get("state")).isEqualTo("CAPTURED");
+        assertThat(captured.getBody().get("capturedAttemptId")).isNotNull();
+        assertThat(repeated.getStatusCode().value()).isEqualTo(200);
+        assertThat(repeated.getBody().get("state")).isEqualTo("CAPTURED");
+        assertThat(captureRequestsReceived()).isEqualTo(requestsAfterCapture);
+        assertThat(capturesHeld()).isEqualTo(1);
+
+        List<PaymentAttemptEntity> attempts = attempts(fixture.intentId());
+        assertThat(attempts).hasSize(2);
+        assertThat(attempts).extracting(PaymentAttemptEntity::getOperation)
+                .containsExactly("AUTH", "CAPTURE");
+        PaymentAttemptEntity captureAttempt = attempts.get(1);
+        assertThat(captureAttempt.getAttemptNo()).isEqualTo(1);
+        assertThat(captureAttempt.getState()).isEqualTo("CAPTURED");
+        assertThat(captureAttempt.getPspRef()).isNotBlank();
+        assertThat(captureAttempt.getPspIdempotencyKey())
+                .isEqualTo("payroute-" + fixture.intentId() + "-capture-1");
+        assertThat(getIntent(fixture).attempts()).extracting(attempt -> attempt.operation())
+                .containsExactly("AUTH", "CAPTURE");
+        assertThat(getIntent(fixture).transitions())
+                .extracting(transition -> transition.fromState() + "->" + transition.toState())
+                .contains("AUTHORISED->CAPTURE_PENDING", "CAPTURE_PENDING->CAPTURED");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM ledger_entry WHERE intent_id = ? AND entry_type = 'CAPTURE'",
+                Long.class,
+                fixture.intentId()
+        )).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                """
+                SELECT SUM(posting.debit_minor)
+                FROM posting
+                JOIN ledger_entry ON ledger_entry.id = posting.entry_id
+                WHERE ledger_entry.intent_id = ?
+                """,
+                Long.class,
+                fixture.intentId()
+        )).isEqualTo(1200L);
+        assertThat(jdbcTemplate.queryForObject(
+                """
+                SELECT SUM(posting.credit_minor)
+                FROM posting
+                JOIN ledger_entry ON ledger_entry.id = posting.entry_id
+                WHERE ledger_entry.intent_id = ?
+                """,
+                Long.class,
+                fixture.intentId()
+        )).isEqualTo(1200L);
+    }
+
+    @Test
+    void definiteCaptureDeclineReturnsToAuthorisedAndDoesNotPostLedger() {
+        Fixture fixture = fixture(true);
+        assertThat(confirm(fixture).getStatusCode().value()).isEqualTo(200);
+        captureSimulatorConfig("capture_declined", 0);
+
+        ResponseEntity<Map> response = capture(fixture);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        assertThat(response.getBody().get("state")).isEqualTo("AUTHORISED");
+        assertThat(attempts(fixture.intentId())).hasSize(2);
+        assertThat(attempts(fixture.intentId()).get(1).getState()).isEqualTo("DECLINED");
+        assertThat(getIntent(fixture).transitions()).anySatisfy(transition -> {
+            assertThat(transition.fromState()).isEqualTo(PaymentState.CAPTURE_PENDING);
+            assertThat(transition.toState()).isEqualTo(PaymentState.AUTHORISED);
+            assertThat(transition.cause()).isEqualTo("capture_failed");
+            assertThat(transition.actor()).isEqualTo("capture-flow");
+        });
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM ledger_entry WHERE intent_id = ?",
+                Long.class,
+                fixture.intentId()
+        )).isZero();
+        assertThat(capturesHeld()).isZero();
+    }
+
+    @Test
+    void definiteCaptureFailureCanBeRetriedWithTheNextAttemptKey() {
+        Fixture fixture = fixture(true);
+        assertThat(confirm(fixture).getStatusCode().value()).isEqualTo(200);
+        captureSimulatorConfig("capture_declined", 0);
+        assertThat(capture(fixture).getBody().get("state")).isEqualTo("AUTHORISED");
+
+        captureSimulatorConfig("capture_success", 0);
+        ResponseEntity<Map> retry = capture(fixture);
+
+        assertThat(retry.getStatusCode().value()).isEqualTo(200);
+        assertThat(retry.getBody().get("state")).isEqualTo("CAPTURED");
+        assertThat(attempts(fixture.intentId())).extracting(PaymentAttemptEntity::getPspIdempotencyKey)
+                .contains("payroute-" + fixture.intentId() + "-capture-1",
+                        "payroute-" + fixture.intentId() + "-capture-2");
+        assertThat(attempts(fixture.intentId()).get(2).getAttemptNo()).isEqualTo(2);
+        assertThat(capturesHeld()).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM ledger_entry WHERE intent_id = ? AND entry_type = 'CAPTURE'",
+                Long.class,
+                fixture.intentId()
+        )).isEqualTo(1);
+    }
+
+    @Test
+    void unknownCaptureOutcomeIsNotRetried() {
+        Fixture fixture = fixture(true);
+        assertThat(confirm(fixture).getStatusCode().value()).isEqualTo(200);
+        captureSimulatorConfig("timeout_after_success", 0);
+
+        ResponseEntity<Map> first = capture(fixture);
+        int requestsAfterFirst = captureRequestsReceived();
+        ResponseEntity<Map> repeated = capture(fixture);
+
+        assertThat(first.getStatusCode().value()).isEqualTo(202);
+        assertThat(first.getBody().get("state")).isEqualTo("UNKNOWN");
+        assertThat(repeated.getStatusCode().value()).isEqualTo(202);
+        assertThat(repeated.getBody().get("state")).isEqualTo("UNKNOWN");
+        assertThat(attempts(fixture.intentId())).hasSize(2);
+        assertThat(attempts(fixture.intentId()).get(1).getState()).isEqualTo("UNKNOWN");
+        assertThat(captureRequestsReceived()).isEqualTo(requestsAfterFirst);
+        assertThat(capturesHeld()).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM ledger_entry WHERE intent_id = ?",
+                Long.class,
+                fixture.intentId()
+        )).isZero();
+    }
+
+    @Test
+    void captureIsRejectedWhenAuthorizationOutcomeIsUnknown() {
+        simulatorConfig("timeout_after_success", 0);
+        Fixture fixture = fixture(true);
+        assertThat(confirm(fixture).getBody().get("state")).isEqualTo("UNKNOWN");
+
+        ResponseEntity<Map> response = capture(fixture);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(409);
+        assertThat(response.getBody().get("errorCode")).isEqualTo("invalid_state");
+        assertThat(captureRequestsReceived()).isZero();
+        assertThat(attempts(fixture.intentId())).hasSize(1);
+    }
+
+    @Test
+    void ledgerFailureRollsBackCaptureSettlementAndLeavesPendingAttempt() {
+        Fixture fixture = fixture(true);
+        assertThat(confirm(fixture).getStatusCode().value()).isEqualTo(200);
+        jdbcTemplate.update(
+                """
+                INSERT INTO account (id, code, type, normal_side, currency)
+                VALUES (?, ?, 'ASSET', 'DEBIT', 'INR')
+                """,
+                UUID.randomUUID(),
+                "MERCHANT_PAYABLE:" + fixture.merchantId() + ":INR"
+        );
+        captureSimulatorConfig("capture_success", 0);
+
+        ResponseEntity<Map> response = capture(fixture);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(500);
+        assertThat(getIntent(fixture).state()).isEqualTo(PaymentState.CAPTURE_PENDING);
+        assertThat(attempts(fixture.intentId())).hasSize(2);
+        assertThat(attempts(fixture.intentId()).get(1).getState()).isEqualTo("PENDING");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM ledger_entry WHERE intent_id = ?",
+                Long.class,
+                fixture.intentId()
+        )).isZero();
+        assertThat(capturesHeld()).isEqualTo(1);
+    }
+
+    @Test
+    void crashAfterCaptureAttemptRecordDoesNotCallPspOrStartAnotherCapture() {
+        Fixture fixture = fixture(true);
+        assertThat(confirm(fixture).getStatusCode().value()).isEqualTo(200);
+        THROW_AFTER_CAPTURE_ATTEMPT.set(true);
+
+        ResponseEntity<Map> crashed = capture(fixture);
+
+        assertThat(crashed.getStatusCode().value()).isEqualTo(500);
+        assertThat(getIntent(fixture).state()).isEqualTo(PaymentState.CAPTURE_PENDING);
+        assertThat(attempts(fixture.intentId())).hasSize(2);
+        assertThat(attempts(fixture.intentId()).get(1).getState()).isEqualTo("PENDING");
+        assertThat(captureRequestsReceived()).isZero();
+
+        THROW_AFTER_CAPTURE_ATTEMPT.set(false);
+        ResponseEntity<Map> repeated = capture(fixture);
+        assertThat(repeated.getStatusCode().value()).isEqualTo(409);
+        assertThat(repeated.getBody().get("errorCode")).isEqualTo("capture_in_progress");
+        assertThat(captureRequestsReceived()).isZero();
+    }
+
+    @Test
+    void concurrentCapturesSendOnlyOnePspRequest() throws Exception {
+        simulatorConfig("approve", 0);
+        captureSimulatorConfig("capture_success", 300);
+        Fixture fixture = fixture(true);
+        assertThat(confirm(fixture).getStatusCode().value()).isEqualTo(200);
+
+        List<Integer> statuses = parallelCaptures(fixture, 25);
+
+        assertThat(statuses).hasSize(25).allMatch(status -> Set.of(200, 202, 409).contains(status));
+        assertThat(statuses).contains(200);
+        assertThat(attempts(fixture.intentId())).hasSize(2);
+        assertThat(captureRequestsReceived()).isEqualTo(1);
+        assertThat(capturesHeld()).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM ledger_entry WHERE intent_id = ? AND entry_type = 'CAPTURE'",
+                Long.class,
+                fixture.intentId()
+        )).isEqualTo(1);
+    }
+
+    @Test
+    void captureEnforcesMerchantScopeRoleAuthenticationAndMerchantStatus() {
+        Fixture owner = fixture(true);
+        Fixture otherMerchant = fixture(false);
+        assertThat(confirm(owner).getStatusCode().value()).isEqualTo(200);
+
+        assertThat(capture(owner, otherMerchant.apiKey()).getStatusCode().value()).isEqualTo(404);
+        assertThat(captureRequestsReceived()).isZero();
+
+        HttpHeaders opsHeaders = new HttpHeaders();
+        opsHeaders.setBearerAuth(jwtFor("ops-user", Role.OPS, null));
+        assertThat(exchangeCapture(owner.intentId(), opsHeaders).getStatusCode().value()).isEqualTo(403);
+        assertThat(exchangeCapture(owner.intentId(), new HttpHeaders()).getStatusCode().value()).isEqualTo(401);
+
+        Fixture inactive = fixture(true);
+        assertThat(confirm(inactive).getStatusCode().value()).isEqualTo(200);
+        jdbcTemplate.update("UPDATE merchant SET status = 'SUSPENDED' WHERE id = ?", inactive.merchantId());
+        assertThat(capture(inactive).getStatusCode().value()).isEqualTo(403);
+        assertThat(captureRequestsReceived()).isZero();
+    }
+
     private Fixture fixture(boolean addRoutingRule) {
         String apiKey = "phase2-key-" + UUID.randomUUID();
         UUID merchantId = seedMerchant("Phase 2 Merchant", apiKey, MerchantStatus.ACTIVE);
@@ -350,6 +621,7 @@ class ConfirmPaymentIntegrationTest extends AbstractPostgresIntegrationTest {
                     criteria
             );
         }
+
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         headers.set("X-API-Key", apiKey);
@@ -380,6 +652,25 @@ class ConfirmPaymentIntegrationTest extends AbstractPostgresIntegrationTest {
     private ResponseEntity<Map> exchangeConfirm(UUID intentId, HttpHeaders headers) {
         return rest.exchange(
                 "/v1/payment-intents/" + intentId + "/confirm",
+                HttpMethod.POST,
+                new HttpEntity<>(headers),
+                Map.class
+        );
+    }
+
+    private ResponseEntity<Map> capture(Fixture fixture) {
+        return capture(fixture, fixture.apiKey());
+    }
+
+    private ResponseEntity<Map> capture(Fixture fixture, String apiKey) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("X-API-Key", apiKey);
+        return exchangeCapture(fixture.intentId(), headers);
+    }
+
+    private ResponseEntity<Map> exchangeCapture(UUID intentId, HttpHeaders headers) {
+        return rest.exchange(
+                "/v1/payment-intents/" + intentId + "/capture",
                 HttpMethod.POST,
                 new HttpEntity<>(headers),
                 Map.class
@@ -439,6 +730,15 @@ class ConfirmPaymentIntegrationTest extends AbstractPostgresIntegrationTest {
         simulatorPost("/sim/config", values);
     }
 
+    private void captureSimulatorConfig(String scenario, int fixedLatencyMs) {
+        @SuppressWarnings("unchecked")
+        Map<String, Object> values = (Map<String, Object>) simulatorGet("/sim/config");
+        values.put("forced_capture_scenario", scenario);
+        values.put("fixed_latency_ms", fixedLatencyMs);
+        values.put("timeout_delay_ms", 0);
+        simulatorPost("/sim/config", values);
+    }
+
     private Object simulatorGet(String path) {
         return simulatorClient().getForObject(simulatorUrl(path), Object.class);
     }
@@ -461,6 +761,14 @@ class ConfirmPaymentIntegrationTest extends AbstractPostgresIntegrationTest {
         return ((Number) simulatorStats().get("requests_received")).intValue();
     }
 
+    private int capturesHeld() {
+        return ((Number) simulatorStats().get("captures_held")).intValue();
+    }
+
+    private int captureRequestsReceived() {
+        return ((Number) simulatorStats().get("capture_requests_received")).intValue();
+    }
+
     private org.springframework.web.client.RestTemplate simulatorClient() {
         return new org.springframework.web.client.RestTemplate();
     }
@@ -480,6 +788,16 @@ class ConfirmPaymentIntegrationTest extends AbstractPostgresIntegrationTest {
             return (intentId, attemptId) -> {
                 if (THROW_AFTER_ATTEMPT.get()) {
                     throw new IllegalStateException("simulated crash after attempt recording");
+                }
+            };
+        }
+
+        @Bean
+        @Primary
+        CaptureFlowHooks crashingCaptureHook() {
+            return (intentId, attemptId) -> {
+                if (THROW_AFTER_CAPTURE_ATTEMPT.get()) {
+                    throw new IllegalStateException("simulated crash after capture attempt recording");
                 }
             };
         }

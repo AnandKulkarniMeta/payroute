@@ -17,14 +17,15 @@ Phase 2 additionally enforces **at most one PSP authorization attempt per intent
 
 ## Architecture (Modular Monolith)
 
-PayRoute uses a modular monolith (`com.payroute.*`) backed by a single PostgreSQL 16 database so intent state transitions, audit history, and (in upcoming phases) double-entry ledger entries and outbox events commit in a single ACID transaction:
+PayRoute uses a modular monolith (`com.payroute.*`) backed by a single PostgreSQL 16 database so capture state transitions, audit history, and double-entry ledger entries commit in a single ACID transaction:
 
 - `api` — REST controllers, RFC 9457 `application/problem+json` error handling, dual auth (`JWT` + `X-API-Key`), OpenAPI 3
-- `intent` — `PaymentIntent` lifecycle, two-transaction confirmation flow, centralized `PaymentStateMachine`, idempotency service, optimistic locking (`@Version`)
+- `intent` — `PaymentIntent` lifecycle, two-transaction authorization and capture flows, centralized `PaymentStateMachine`, idempotency service, optimistic locking (`@Version`)
+- `ledger` — append-only double-entry capture ledger, reversals, balance view
 - `common` — Canonical `RequestHasher` (SHA-256), `CorrelationIdFilter` (`X-Correlation-ID` MDC), typed problem exceptions
 - `routing` — Deterministic active-rule matching and first-PSP selection
 - `psp` — SimPSP adapter and centralized response/exception classification
-- `webhook`, `ledger`, `outbox`, `resolver`, `admin` — Package boundaries prepared for later phases
+- `webhook`, `outbox`, `resolver`, `admin` — Package boundaries prepared for later phases
 
 See [docs/design-document.md](docs/design-document.md) and [docs/design-decisions.md](docs/design-decisions.md) for architecture diagrams, state machine transitions, and trade-offs.
 
@@ -85,7 +86,24 @@ The confirm endpoint does not need an `Idempotency-Key`: the intent's state and 
 | Already `ROUTED` / `AUTH_PENDING` | 409 | `confirm_in_progress`; poll the intent state. |
 | Other non-confirmable state | 409 | `invalid_state`. |
 
-### 3. Simulator configuration reference
+### 3. Capture a payment
+
+After authorization succeeds, capture the **full authorized amount** using the same PSP. The endpoint accepts no body or client idempotency header; PayRoute records a deterministic operation key before making the PSP call:
+
+```bash
+curl -i -X POST http://localhost:8080/v1/payment-intents/INTENT_ID/capture \
+  -H "X-API-Key: pr_dev_insecure_merchant_key_do_not_use_in_prod"
+```
+
+| Result | HTTP | Meaning |
+| --- | ---: | --- |
+| `CAPTURED` | 200 | PSP capture, payment state, attempt, audit transition, and balanced ledger entry committed together. |
+| `AUTHORISED` | 200 | A definite capture decline/rejection; the authorization remains available for an explicit retry. |
+| `UNKNOWN` | 202 | Outcome is ambiguous; PayRoute does not retry the capture. |
+| Already `CAPTURE_PENDING` | 409 | `capture_in_progress`; poll the payment intent. |
+| Other non-capturable state | 409 | `invalid_state`. |
+
+### 4. Simulator configuration reference
 
 `POST /sim/config` replaces the complete configuration. Probabilities must total `1.0` within `1e-9`; invalid configurations return 422. `GET /sim/config` returns the current values.
 
@@ -200,10 +218,12 @@ curl -i -X POST http://localhost:8080/v1/payment-intents \
 
 ---
 
-## Known Limitations (Phase 2)
+## Known Limitations
 - The simulator is in-memory and single-process; restarting it loses its idempotency records and stats.
 - A process crash after recording an attempt but before committing the PSP result leaves the intent `AUTH_PENDING` with a `PENDING` attempt. Re-confirms return `409`; the Phase 5 resolver is needed to resolve this safely.
-- Capture orchestration, double-entry ledger, webhooks, refunds, outbox, unknown-outcome resolver, circuit breakers, retry/failover, and adaptive routing are deferred.
+- A process crash after recording a capture attempt leaves the intent `CAPTURE_PENDING` with a `PENDING` attempt. Re-captures return `409`; an ambiguous PSP outcome also returns `202`. The unknown-outcome resolver is not implemented yet.
+- Database-level state-transition legality and TRUNCATE protection for `state_transition` are deferred; those protections currently rely on application checks and the existing row-mutation trigger.
+- Webhooks, refunds, settlement, fees, outbox, unknown-outcome resolver, circuit breakers, retry/failover, and adaptive routing are deferred.
 - The confirm deadline is a merchant-facing design budget, not a server-enforced request cutoff.
 - All monetary amounts assume single-currency minor units (`BIGINT`) with no FX conversion.
 - HS256 JWT uses a static env secret instead of asymmetric JWKS + rotation.

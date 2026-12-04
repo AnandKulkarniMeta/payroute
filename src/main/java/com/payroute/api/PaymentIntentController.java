@@ -2,11 +2,13 @@ package com.payroute.api;
 
 import com.payroute.api.security.PayRoutePrincipal;
 import com.payroute.common.BadRequestException;
+import com.payroute.intent.CaptureIntentResult;
+import com.payroute.intent.CapturePaymentService;
+import com.payroute.intent.ConfirmPaymentService;
 import com.payroute.intent.IntentModels.CreateIntentCommand;
 import com.payroute.intent.IntentModels.CreateIntentResult;
 import com.payroute.intent.IntentModels.ConfirmIntentResult;
 import com.payroute.intent.IntentModels.PaymentIntentView;
-import com.payroute.intent.ConfirmPaymentService;
 import com.payroute.intent.PaymentIntentService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -37,16 +39,19 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/v1/payment-intents")
-@Tag(name = "Payment Intents", description = "Create and inspect payment intents")
+@Tag(name = "Payment Intents", description = "Create, authorize, capture, and inspect payment intents")
 public class PaymentIntentController {
 
     private final PaymentIntentService paymentIntentService;
     private final ConfirmPaymentService confirmPaymentService;
+    private final CapturePaymentService capturePaymentService;
 
     public PaymentIntentController(PaymentIntentService paymentIntentService,
-                                   ConfirmPaymentService confirmPaymentService) {
+                                   ConfirmPaymentService confirmPaymentService,
+                                   CapturePaymentService capturePaymentService) {
         this.paymentIntentService = paymentIntentService;
         this.confirmPaymentService = confirmPaymentService;
+        this.capturePaymentService = capturePaymentService;
     }
 
     public record CreatePaymentIntentRequest(
@@ -144,6 +149,28 @@ public class PaymentIntentController {
             @PathVariable UUID id,
             @AuthenticationPrincipal PayRoutePrincipal principal) {
         ConfirmIntentResult result = confirmPaymentService.confirm(id, principal.merchantId());
+        return ResponseEntity.status(result.httpStatus()).body(result.body());
+    }
+
+    @PostMapping("/{id}/capture")
+    @PreAuthorize("hasRole('MERCHANT')")
+    @Operation(
+            summary = "Capture the full amount of an authorised payment",
+            description = "Capture is sent to the same PSP that authorised the payment. An UNKNOWN result "
+                    + "returns 202 and must not be retried until its outcome is resolved.",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "Capture is definite or already completed"),
+                    @ApiResponse(responseCode = "202", description = "Capture outcome is UNKNOWN"),
+                    @ApiResponse(responseCode = "409", description = "Capture is in progress or state is invalid",
+                            content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+                    @ApiResponse(responseCode = "404", description = "Intent is not owned by this merchant",
+                            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+            }
+    )
+    public ResponseEntity<PaymentIntentView> captureIntent(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal PayRoutePrincipal principal) {
+        CaptureIntentResult result = capturePaymentService.capture(id, principal.merchantId());
         return ResponseEntity.status(result.httpStatus()).body(result.body());
     }
 }
