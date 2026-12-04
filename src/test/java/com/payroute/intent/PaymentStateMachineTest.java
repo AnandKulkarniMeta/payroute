@@ -45,7 +45,13 @@ class PaymentStateMachineTest {
                     assertThat(stateMachine.isAllowed(from, to))
                             .as("Expected transition %s -> %s to be legal", from, to)
                             .isTrue();
-                    assertThatCode(() -> stateMachine.assertTransition(from, to))
+                    assertThatCode(() -> {
+                        if (from == PaymentState.CREATED && to == PaymentState.FAILED) {
+                            stateMachine.assertTransition(from, to, "no_route");
+                        } else {
+                            stateMachine.assertTransition(from, to);
+                        }
+                    })
                             .doesNotThrowAnyException();
                 } else {
                     assertThat(stateMachine.isAllowed(from, to))
@@ -66,6 +72,18 @@ class PaymentStateMachineTest {
         assertThat(stateMachine.isAllowed(PaymentState.CREATED, null)).isFalse();
         assertThatThrownBy(() -> stateMachine.assertTransition(null, PaymentState.CREATED))
                 .isInstanceOf(IllegalStateTransitionException.class);
+    }
+
+    @Test
+    void createdCanFailOnlyWhenThereIsNoRoute() {
+        assertThatThrownBy(() -> stateMachine.assertTransition(PaymentState.CREATED, PaymentState.FAILED))
+                .isInstanceOf(IllegalStateTransitionException.class)
+                .hasMessageContaining("no_route");
+        assertThatCode(() -> stateMachine.assertTransition(PaymentState.CREATED, PaymentState.FAILED, "no_route"))
+                .doesNotThrowAnyException();
+        assertThatThrownBy(() -> stateMachine.assertTransition(PaymentState.CREATED, PaymentState.FAILED, "declined"))
+                .isInstanceOf(IllegalStateTransitionException.class)
+                .hasMessageContaining("no_route");
     }
 
     @Test

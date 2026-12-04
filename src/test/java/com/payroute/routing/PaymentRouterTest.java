@@ -64,6 +64,26 @@ class PaymentRouterTest {
     }
 
     @Test
+    void supportsNullBoundsAndDoesNotMatchAnotherMerchantsRule() throws Exception {
+        RoutingRuleEntity merchantRule = rule(
+                "00000000-0000-0000-0000-000000000001",
+                1,
+                """
+                {"currency":"INR","min_amount_minor":100,"max_amount_minor":null,
+                 "merchant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}
+                """,
+                "merchant-route"
+        );
+        RoutingRuleEntity fallback = rule("00000000-0000-0000-0000-000000000002", 2, "{}", "fallback");
+        when(repository.findByActiveTrueOrderByPriorityAscIdAsc()).thenReturn(List.of(merchantRule, fallback));
+
+        assertThat(router.route(intent(100, "INR", "UPI", null))).contains("merchant-route");
+        assertThat(router.route(intent(Long.MAX_VALUE, "INR", "UPI", null))).contains("merchant-route");
+        assertThat(router.route(intent(99, "INR", "UPI", null))).contains("fallback");
+        assertThat(router.route(intent(100, "INR", "UPI", null, UUID.randomUUID()))).contains("fallback");
+    }
+
+    @Test
     void returnsEmptyWhenNoRuleMatches() throws Exception {
         when(repository.findByActiveTrueOrderByPriorityAscIdAsc())
                 .thenReturn(List.of(rule("00000000-0000-0000-0000-000000000001", 1, "{\"currency\":\"USD\"}", "simpsp")));
@@ -81,8 +101,12 @@ class PaymentRouterTest {
     }
 
     private PaymentIntentEntity intent(long amount, String currency, String method, String bank) {
+        return intent(amount, currency, method, bank, merchantId);
+    }
+
+    private PaymentIntentEntity intent(long amount, String currency, String method, String bank, UUID intentMerchantId) {
         return new PaymentIntentEntity(
-                UUID.randomUUID(), merchantId, "key", "hash", amount, currency, method, bank,
+                UUID.randomUUID(), intentMerchantId, "key", "hash", amount, currency, method, bank,
                 PaymentState.CREATED, Instant.now()
         );
     }

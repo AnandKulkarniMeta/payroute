@@ -41,6 +41,18 @@ def test_authorization_is_idempotent_and_rejects_changed_body():
     assert client.get("/sim/stats").json()["authorisations_held"] == 1
 
 
+def test_replay_after_lost_success_response_returns_stored_authorization():
+    set_config(forced_scenario="timeout_after_success", timeout_delay_ms=0)
+    headers = {"Idempotency-Key": "lost-response"}
+    body = {"reference": "intent-1", "amount_minor": 1200, "currency": "INR"}
+    first = client.post("/v1/authorizations", headers=headers, json=body)
+    replay = client.post("/v1/authorizations", headers=headers, json=body)
+    assert first.status_code == 504
+    assert replay.status_code == 200
+    assert replay.json()["status"] == "approved"
+    assert client.get("/sim/stats").json()["authorisations_held"] == 1
+
+
 def test_concurrent_same_key_creates_one_authorisation():
     set_config(forced_scenario="approve", fixed_latency_ms=20)
     body = {"reference": "intent-1", "amount_minor": 1200, "currency": "INR"}
@@ -124,11 +136,27 @@ def test_status_enquiry_stats_and_reset():
     }
 
 
+def test_status_enquiry_failure_is_deterministic_and_does_not_change_record():
+    set_config(forced_scenario="approve", fixed_latency_ms=0, status_enquiry_failure_rate=1.0)
+    body = {"reference": "intent", "amount_minor": 100, "currency": "INR"}
+    created = client.post("/v1/authorizations", headers={"Idempotency-Key": "status-check"}, json=body)
+    assert created.status_code == 200
+    assert client.get("/v1/authorizations/by-key/status-check").status_code == 503
+
+    updated = client.get("/sim/config").json()
+    updated["status_enquiry_failure_rate"] = 0.0
+    assert client.post("/sim/config", json=updated).status_code == 200
+    assert client.get("/v1/authorizations/by-key/status-check").status_code == 200
+    assert client.get("/sim/stats").json()["authorisations_held"] == 1
+
+
 def test_seeded_outcome_repeats_across_resets():
-    set_config(seed=1234, fixed_latency_ms=0)
+    set_config(seed=1234, forced_scenario="approve")
+    first_latency = simulator._latency_ms("stable")
     body = {"reference": "intent", "amount_minor": 100, "currency": "INR"}
     first = client.post("/v1/authorizations", headers={"Idempotency-Key": "stable"}, json=body)
     client.post("/sim/reset")
-    set_config(seed=1234, fixed_latency_ms=0)
+    set_config(seed=1234, forced_scenario="approve")
     second = client.post("/v1/authorizations", headers={"Idempotency-Key": "stable"}, json=body)
     assert (first.status_code, first.text) == (second.status_code, second.text)
+    assert simulator._latency_ms("stable") == first_latency

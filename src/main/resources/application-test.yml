@@ -1,4 +1,7 @@
 spring:
+  datasource:
+    hikari:
+      maximum-pool-size: 5
   flyway:
     # Tests manage their own fixtures and must never rely on db/dev seed data.
     locations: classpath:db/migration
