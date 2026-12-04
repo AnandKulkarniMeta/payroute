@@ -143,4 +143,5 @@ separately from the request body.
 
 ### DD-015: Capture Failure Rollback Guard
 - **Decision:** `CAPTURE_PENDING -> AUTHORISED` is permitted only through the state-transition service when the actor is exactly `capture-flow` and the cause is `capture_failed` or `capture_not_sent`. The edge remains absent from the general transition table and monotonic progression rules; every other cause or actor is rejected.
+- **Concurrency Guard:** V6 adds a partial unique index allowing at most one `PENDING` CAPTURE attempt per intent; terminal attempts do not block later captures. V5 remains unchanged.
 - **Deferred Database Protections:** State-transition legality is currently enforced by the application state machine, not a database transition trigger. The existing `state_transition` table also lacks TRUNCATE protection. Both protections remain deferred; this phase does not change the existing schema for them.
