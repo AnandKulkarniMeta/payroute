@@ -4,7 +4,9 @@ import com.payroute.api.security.PayRoutePrincipal;
 import com.payroute.common.BadRequestException;
 import com.payroute.intent.IntentModels.CreateIntentCommand;
 import com.payroute.intent.IntentModels.CreateIntentResult;
+import com.payroute.intent.IntentModels.ConfirmIntentResult;
 import com.payroute.intent.IntentModels.PaymentIntentView;
+import com.payroute.intent.ConfirmPaymentService;
 import com.payroute.intent.PaymentIntentService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -39,9 +41,12 @@ import java.util.UUID;
 public class PaymentIntentController {
 
     private final PaymentIntentService paymentIntentService;
+    private final ConfirmPaymentService confirmPaymentService;
 
-    public PaymentIntentController(PaymentIntentService paymentIntentService) {
+    public PaymentIntentController(PaymentIntentService paymentIntentService,
+                                   ConfirmPaymentService confirmPaymentService) {
         this.paymentIntentService = paymentIntentService;
+        this.confirmPaymentService = confirmPaymentService;
     }
 
     public record CreatePaymentIntentRequest(
@@ -117,5 +122,28 @@ public class PaymentIntentController {
             @AuthenticationPrincipal PayRoutePrincipal principal) {
         UUID merchantScope = principal.isMerchant() ? principal.merchantId() : null;
         return ResponseEntity.ok(paymentIntentService.getIntent(id, merchantScope));
+    }
+
+    @PostMapping("/{id}/confirm")
+    @PreAuthorize("hasRole('MERCHANT')")
+    @Operation(
+            summary = "Confirm a payment intent",
+            description = "Synchronously requests authorization. The default 5-second confirm deadline is a "
+                    + "merchant-side design budget; clients should set their own timeout above it. "
+                    + "An UNKNOWN result is returned as 202 and must not be retried by creating another intent.",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "Authorization is definite: AUTHORISED or FAILED"),
+                    @ApiResponse(responseCode = "202", description = "Authorization outcome is UNKNOWN"),
+                    @ApiResponse(responseCode = "409", description = "Confirmation is in progress or state is invalid",
+                            content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+                    @ApiResponse(responseCode = "404", description = "Intent is not owned by this merchant",
+                            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+            }
+    )
+    public ResponseEntity<PaymentIntentView> confirmIntent(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal PayRoutePrincipal principal) {
+        ConfirmIntentResult result = confirmPaymentService.confirm(id, principal.merchantId());
+        return ResponseEntity.status(result.httpStatus()).body(result.body());
     }
 }

@@ -80,12 +80,29 @@ public class PaymentStateMachine {
      * Validates a direct state machine transition and rejects/logs illegal transitions.
      */
     public void assertTransition(PaymentState from, PaymentState to) {
+        if (from == PaymentState.CREATED && to == PaymentState.FAILED) {
+            log.warn("Rejected CREATED -> FAILED transition without no_route cause");
+            throw new IllegalStateTransitionException("CREATED may transition to FAILED only for no_route");
+        }
         if (!isAllowed(from, to)) {
             log.warn("Rejected illegal payment state transition from={} to={}", from, to);
             throw new IllegalStateTransitionException(
                     "Illegal state transition from " + from + " to " + to
             );
         }
+    }
+
+    public void assertTransition(PaymentState from, PaymentState to, String cause) {
+        if (from == PaymentState.CREATED && to == PaymentState.FAILED) {
+            if (!isAllowed(from, to)) {
+                assertTransition(from, to);
+            }
+            if ("no_route".equals(cause)) {
+                return;
+            }
+            throw new IllegalStateTransitionException("CREATED may transition to FAILED only for no_route");
+        }
+        assertTransition(from, to);
     }
 
     /**

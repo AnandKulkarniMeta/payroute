@@ -28,6 +28,7 @@ public class PaymentIntentService {
     private static final Logger log = LoggerFactory.getLogger(PaymentIntentService.class);
 
     private final PaymentIntentRepository intentRepository;
+    private final PaymentAttemptRepository attemptRepository;
     private final StateTransitionRepository transitionRepository;
     private final IdempotencyRecordJdbcRepository idempotencyRepository;
     private final PaymentIntentPersistenceService persistenceService;
@@ -35,12 +36,14 @@ public class PaymentIntentService {
     private final ObjectMapper objectMapper;
 
     public PaymentIntentService(PaymentIntentRepository intentRepository,
+                                PaymentAttemptRepository attemptRepository,
                                 StateTransitionRepository transitionRepository,
                                 IdempotencyRecordJdbcRepository idempotencyRepository,
                                 PaymentIntentPersistenceService persistenceService,
                                 RequestHasher requestHasher,
                                 ObjectMapper objectMapper) {
         this.intentRepository = intentRepository;
+        this.attemptRepository = attemptRepository;
         this.transitionRepository = transitionRepository;
         this.idempotencyRepository = idempotencyRepository;
         this.persistenceService = persistenceService;
@@ -91,7 +94,8 @@ public class PaymentIntentService {
                 new ResourceNotFoundException("intent_not_found", "Payment intent not found"));
 
         List<StateTransitionEntity> transitions = transitionRepository.findByIntentIdOrderByAtAscIdAsc(intentId);
-        return PaymentIntentView.from(intent, transitions);
+        List<PaymentAttemptEntity> attempts = attemptRepository.findByIntentIdOrderByStartedAtAsc(intentId);
+        return PaymentIntentView.from(intent, transitions, attempts);
     }
 
     public PaymentIntentEntity transitionState(UUID intentId, PaymentState targetState, String cause, String actor) {

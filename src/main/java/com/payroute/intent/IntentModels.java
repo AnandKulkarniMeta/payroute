@@ -37,6 +37,26 @@ public final class IntentModels {
         }
     }
 
+    public record PaymentAttemptView(
+            String psp,
+            int attemptNo,
+            String state,
+            String errorCode,
+            Instant startedAt,
+            Instant finishedAt
+    ) {
+        public static PaymentAttemptView from(PaymentAttemptEntity entity) {
+            return new PaymentAttemptView(
+                    entity.getPsp(),
+                    entity.getAttemptNo(),
+                    entity.getState(),
+                    entity.getErrorCode(),
+                    entity.getStartedAt(),
+                    entity.getFinishedAt()
+            );
+        }
+    }
+
     public record PaymentIntentView(
             UUID id,
             UUID merchantId,
@@ -48,11 +68,15 @@ public final class IntentModels {
             long version,
             UUID capturedAttemptId,
             long refundedAmountMinor,
+            String failureCode,
             Instant createdAt,
             Instant updatedAt,
-            List<StateTransitionView> transitions
+            List<StateTransitionView> transitions,
+            List<PaymentAttemptView> attempts
     ) {
-        public static PaymentIntentView from(PaymentIntentEntity entity, List<StateTransitionEntity> transitions) {
+        public static PaymentIntentView from(PaymentIntentEntity entity,
+                                             List<StateTransitionEntity> transitions,
+                                             List<PaymentAttemptEntity> attempts) {
             return new PaymentIntentView(
                     entity.getId(),
                     entity.getMerchantId(),
@@ -64,13 +88,18 @@ public final class IntentModels {
                     entity.getVersion(),
                     entity.getCapturedAttemptId(),
                     entity.getRefundedAmountMinor(),
+                    entity.getFailureCode(),
                     entity.getCreatedAt(),
                     entity.getUpdatedAt(),
-                    transitions.stream().map(StateTransitionView::from).toList()
+                    transitions.stream().map(StateTransitionView::from).toList(),
+                    attempts.stream().map(PaymentAttemptView::from).toList()
             );
         }
     }
 
     public record CreateIntentResult(int httpStatus, PaymentIntentView body) {
+    }
+
+    public record ConfirmIntentResult(int httpStatus, PaymentIntentView body) {
     }
 }

@@ -76,7 +76,7 @@ public class PaymentIntentPersistenceService {
         );
         transitionRepository.saveAndFlush(initialTransition);
 
-        PaymentIntentView view = PaymentIntentView.from(intent, List.of(initialTransition));
+        PaymentIntentView view = PaymentIntentView.from(intent, List.of(initialTransition), List.of());
         int status = HttpStatus.CREATED.value();
         idempotencyRepository.insert(
                 merchantId,
@@ -98,7 +98,7 @@ public class PaymentIntentPersistenceService {
                 .orElseThrow(() -> new ResourceNotFoundException("intent_not_found", "Payment intent not found"));
 
         PaymentState previous = intent.getState();
-        stateMachine.assertTransition(previous, targetState);
+        stateMachine.assertTransition(previous, targetState, cause);
 
         Instant now = Instant.now();
         intent.applyValidatedTransition(targetState, now);

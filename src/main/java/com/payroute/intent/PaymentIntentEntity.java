@@ -39,6 +39,9 @@ public class PaymentIntentEntity {
     @Column(name = "bank_code")
     private String bankCode;
 
+    @Column(name = "failure_code")
+    private String failureCode;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "state", nullable = false)
     private PaymentState state;
@@ -116,6 +119,10 @@ public class PaymentIntentEntity {
 
     public String getBankCode() {
         return bankCode;
+    }
+
+    public String getFailureCode() {
+        return failureCode;
     }
 
     public PaymentState getState() {
