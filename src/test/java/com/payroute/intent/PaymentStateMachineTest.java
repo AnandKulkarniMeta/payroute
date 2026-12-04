@@ -1,0 +1,91 @@
+package com.payroute.intent;
+
+import com.payroute.common.IllegalStateTransitionException;
+import org.junit.jupiter.api.Test;
+
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.Map;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class PaymentStateMachineTest {
+
+    private final PaymentStateMachine stateMachine = new PaymentStateMachine();
+
+    private static final Map<PaymentState, Set<PaymentState>> EXPECTED_LEGAL = new EnumMap<>(PaymentState.class);
+
+    static {
+        EXPECTED_LEGAL.put(PaymentState.CREATED, EnumSet.of(PaymentState.ROUTED, PaymentState.CANCELLED));
+        EXPECTED_LEGAL.put(PaymentState.ROUTED, EnumSet.of(PaymentState.AUTH_PENDING, PaymentState.CANCELLED));
+        EXPECTED_LEGAL.put(PaymentState.AUTH_PENDING, EnumSet.of(
+                PaymentState.AUTHORISED, PaymentState.CAPTURED, PaymentState.FAILED, PaymentState.UNKNOWN));
+        EXPECTED_LEGAL.put(PaymentState.AUTHORISED, EnumSet.of(PaymentState.CAPTURE_PENDING, PaymentState.CANCELLED));
+        EXPECTED_LEGAL.put(PaymentState.CAPTURE_PENDING, EnumSet.of(
+                PaymentState.CAPTURED, PaymentState.FAILED, PaymentState.UNKNOWN));
+        EXPECTED_LEGAL.put(PaymentState.UNKNOWN, EnumSet.of(
+                PaymentState.AUTHORISED, PaymentState.CAPTURED, PaymentState.FAILED, PaymentState.MANUAL_REVIEW));
+        EXPECTED_LEGAL.put(PaymentState.FAILED, EnumSet.of(PaymentState.ROUTED));
+        EXPECTED_LEGAL.put(PaymentState.MANUAL_REVIEW, EnumSet.of(
+                PaymentState.AUTHORISED, PaymentState.CAPTURED, PaymentState.FAILED));
+        EXPECTED_LEGAL.put(PaymentState.CAPTURED, EnumSet.noneOf(PaymentState.class));
+        EXPECTED_LEGAL.put(PaymentState.CANCELLED, EnumSet.noneOf(PaymentState.class));
+    }
+
+    @Test
+    void everyLegalAndIllegalPairIsEnforcedByCentralTable() {
+        for (PaymentState from : PaymentState.values()) {
+            Set<PaymentState> expectedTargets = EXPECTED_LEGAL.get(from);
+            for (PaymentState to : PaymentState.values()) {
+                if (expectedTargets.contains(to)) {
+                    assertThat(stateMachine.isAllowed(from, to))
+                            .as("Expected transition %s -> %s to be legal", from, to)
+                            .isTrue();
+                    assertThatCode(() -> stateMachine.assertTransition(from, to))
+                            .doesNotThrowAnyException();
+                } else {
+                    assertThat(stateMachine.isAllowed(from, to))
+                            .as("Expected transition %s -> %s to be illegal", from, to)
+                            .isFalse();
+                    assertThatThrownBy(() -> stateMachine.assertTransition(from, to))
+                            .isInstanceOf(IllegalStateTransitionException.class)
+                            .hasMessageContaining(from.name())
+                            .hasMessageContaining(to.name());
+                }
+            }
+        }
+    }
+
+    @Test
+    void nullStatesAreRejected() {
+        assertThat(stateMachine.isAllowed(null, PaymentState.CREATED)).isFalse();
+        assertThat(stateMachine.isAllowed(PaymentState.CREATED, null)).isFalse();
+        assertThatThrownBy(() -> stateMachine.assertTransition(null, PaymentState.CREATED))
+                .isInstanceOf(IllegalStateTransitionException.class);
+    }
+
+    @Test
+    void monotonicRankRuleBlocksRegressionsAndNonMonotonicEvents() {
+        // Valid forward async/webhook progressions
+        assertThat(stateMachine.isMonotonicProgression(PaymentState.CREATED, PaymentState.ROUTED)).isTrue();
+        assertThat(stateMachine.isMonotonicProgression(PaymentState.AUTH_PENDING, PaymentState.AUTHORISED)).isTrue();
+        assertThat(stateMachine.isMonotonicProgression(PaymentState.AUTH_PENDING, PaymentState.CAPTURED)).isTrue();
+        assertThat(stateMachine.isMonotonicProgression(PaymentState.CAPTURE_PENDING, PaymentState.CAPTURED)).isTrue();
+        assertThat(stateMachine.isMonotonicProgression(PaymentState.UNKNOWN, PaymentState.AUTHORISED)).isTrue();
+        assertThat(stateMachine.isMonotonicProgression(PaymentState.UNKNOWN, PaymentState.CAPTURED)).isTrue();
+        assertThat(stateMachine.isMonotonicProgression(PaymentState.UNKNOWN, PaymentState.FAILED)).isTrue();
+        assertThat(stateMachine.isMonotonicProgression(PaymentState.UNKNOWN, PaymentState.MANUAL_REVIEW)).isTrue();
+
+        // Regressions or non-monotonic paths must be blocked
+        assertThat(stateMachine.isMonotonicProgression(PaymentState.CAPTURED, PaymentState.AUTHORISED)).isFalse();
+        assertThat(stateMachine.isMonotonicProgression(PaymentState.CAPTURED, PaymentState.AUTH_PENDING)).isFalse();
+        assertThat(stateMachine.isMonotonicProgression(PaymentState.AUTHORISED, PaymentState.AUTH_PENDING)).isFalse();
+        assertThat(stateMachine.isMonotonicProgression(PaymentState.FAILED, PaymentState.ROUTED)).isFalse();
+        assertThat(stateMachine.isMonotonicProgression(PaymentState.MANUAL_REVIEW, PaymentState.CAPTURED)).isFalse();
+        assertThat(stateMachine.isMonotonicProgression(PaymentState.AUTH_PENDING, PaymentState.UNKNOWN)).isFalse();
+        assertThat(stateMachine.isMonotonicProgression(PaymentState.CAPTURE_PENDING, PaymentState.UNKNOWN)).isFalse();
+    }
+}
