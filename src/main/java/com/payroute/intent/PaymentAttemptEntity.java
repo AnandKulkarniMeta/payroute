@@ -18,6 +18,9 @@ public class PaymentAttemptEntity {
     @Column(name = "intent_id", nullable = false)
     private UUID intentId;
 
+    @Column(name = "attempt_no", nullable = false)
+    private int attemptNo;
+
     @Column(nullable = false)
     private String psp;
 
@@ -53,6 +56,7 @@ public class PaymentAttemptEntity {
 
     public PaymentAttemptEntity(UUID id,
                                 UUID intentId,
+                                int attemptNo,
                                 String psp,
                                 String pspIdempotencyKey,
                                 String operation,
@@ -61,6 +65,7 @@ public class PaymentAttemptEntity {
                                 Instant startedAt) {
         this.id = id;
         this.intentId = intentId;
+        this.attemptNo = attemptNo;
         this.psp = psp;
         this.pspIdempotencyKey = pspIdempotencyKey;
         this.operation = operation;
@@ -75,6 +80,10 @@ public class PaymentAttemptEntity {
 
     public UUID getIntentId() {
         return intentId;
+    }
+
+    public int getAttemptNo() {
+        return attemptNo;
     }
 
     public String getPsp() {
@@ -115,5 +124,13 @@ public class PaymentAttemptEntity {
 
     public String getErrorCode() {
         return errorCode;
+    }
+
+    void complete(String state, String pspRef, String errorCode, String outcome, Instant finishedAt) {
+        this.state = state;
+        this.pspRef = pspRef;
+        this.errorCode = errorCode;
+        this.outcome = outcome;
+        this.finishedAt = finishedAt;
     }
 }

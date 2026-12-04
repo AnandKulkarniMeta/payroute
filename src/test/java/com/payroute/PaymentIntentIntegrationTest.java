@@ -249,13 +249,13 @@ class PaymentIntentIntegrationTest extends AbstractPostgresIntegrationTest {
 
         Instant now = Instant.now();
         attemptRepository.saveAndFlush(new PaymentAttemptEntity(
-                UUID.randomUUID(), intentId, "simpsp", "psp-key-1-" + UUID.randomUUID(),
+                UUID.randomUUID(), intentId, 1, "simpsp", "psp-key-1-" + UUID.randomUUID(),
                 "CAPTURE", "CAPTURED", "hash-1", now
         ));
 
         // Partial unique index must reject a second CAPTURED attempt on the same intent
         assertThatThrownBy(() -> attemptRepository.saveAndFlush(new PaymentAttemptEntity(
-                UUID.randomUUID(), intentId, "simpsp", "psp-key-2-" + UUID.randomUUID(),
+                UUID.randomUUID(), intentId, 2, "simpsp", "psp-key-2-" + UUID.randomUUID(),
                 "CAPTURE", "CAPTURED", "hash-2", now
         ))).isInstanceOf(DataIntegrityViolationException.class);
 

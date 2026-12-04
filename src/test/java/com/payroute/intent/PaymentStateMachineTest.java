@@ -19,7 +19,8 @@ class PaymentStateMachineTest {
     private static final Map<PaymentState, Set<PaymentState>> EXPECTED_LEGAL = new EnumMap<>(PaymentState.class);
 
     static {
-        EXPECTED_LEGAL.put(PaymentState.CREATED, EnumSet.of(PaymentState.ROUTED, PaymentState.CANCELLED));
+        EXPECTED_LEGAL.put(PaymentState.CREATED, EnumSet.of(
+                PaymentState.ROUTED, PaymentState.FAILED, PaymentState.CANCELLED));
         EXPECTED_LEGAL.put(PaymentState.ROUTED, EnumSet.of(PaymentState.AUTH_PENDING, PaymentState.CANCELLED));
         EXPECTED_LEGAL.put(PaymentState.AUTH_PENDING, EnumSet.of(
                 PaymentState.AUTHORISED, PaymentState.CAPTURED, PaymentState.FAILED, PaymentState.UNKNOWN));

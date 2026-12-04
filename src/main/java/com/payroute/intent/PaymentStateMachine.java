@@ -26,6 +26,7 @@ public class PaymentStateMachine {
         EnumMap<PaymentState, Set<PaymentState>> map = new EnumMap<>(PaymentState.class);
         map.put(PaymentState.CREATED, EnumSet.of(
                 PaymentState.ROUTED,
+                PaymentState.FAILED,
                 PaymentState.CANCELLED
         ));
         map.put(PaymentState.ROUTED, EnumSet.of(
