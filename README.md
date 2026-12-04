@@ -140,7 +140,7 @@ The Maven verification runs the Java unit tests and PostgreSQL/simulator Testcon
 - Non-`ACTIVE` (`SUSPENDED` or `ARCHIVED`) merchants are rejected under both authentication methods.
 - `MERCHANT` callers are strictly scoped to their authenticated `merchantId`; cross-merchant `GET` requests return `404`.
 
-> **INSECURE DEV SEED WARNING:** When running with `SPRING_PROFILES_ACTIVE=dev`, Flyway loads `src/main/resources/db/dev/V1000__seed_dev_data.sql`, which seeds a **dev-only, insecure** merchant (`11111111-1111-1111-1111-111111111111`) with API key `pr_dev_insecure_merchant_key_do_not_use_in_prod`. **Never use this key or `dev` profile in production.** Both `prod` and `test` profiles strictly exclude `classpath:db/dev`.
+> **INSECURE DEV SEED WARNING:** When running with `SPRING_PROFILES_ACTIVE=dev`, Flyway loads `src/main/resources/db/dev/V1000__seed_dev_data.sql`, which seeds a **dev-only, insecure** merchant (`11111111-1111-1111-1111-111111111111`) with API key `pr_dev_insecure_merchant_key_do_not_use_in_prod`. **Never use this key or `dev` profile in production.** Both `prod` and `test` profiles strictly exclude `classpath:db/dev`. The `dev` profile also allows out-of-order migrations so schema upgrades can run after a database has applied the higher-version `V1000` seed.
 
 > **Production JWT Note:** This build reads an HS256 symmetric secret from `PAYROUTE_JWT_SECRET` for local simplicity. Production deployments must use asymmetric signing keys (`RS256` or `EdDSA` via JWKS) with automated key rotation.
 

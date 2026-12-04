@@ -39,8 +39,8 @@ This document records significant engineering decisions, alternatives considered
 - **Decision:** Schema migrations live in `classpath:db/migration` (`V1__...`) and run in all profiles (`dev`, `test`, `prod`). Development seed data lives in `classpath:db/dev` (`V1000__seed_dev_data.sql`) and loads **only** under `dev`/`local` profiles.
 - **Alternatives Considered:** Putting seed data in `V2__...` inside `db/migration`.
 - **Trade-Offs:**
-  - *Pros:* Prevents version collisions with future Phase 2–6 schema migrations (`V2`, `V3`, ...) and ensures `test` and `prod` databases never accidentally contain insecure dev API keys.
-  - *Cons:* Requires configuring `spring.flyway.locations` per profile (guarded by an automated profile test).
+  - *Pros:* Keeps development seed data isolated from schema migrations and ensures `test` and `prod` databases never accidentally contain insecure dev API keys.
+  - *Cons:* Later schema migrations can have versions below the already-applied `V1000` dev seed. Only the `dev` profile enables Flyway out-of-order migrations for that upgrade path; `test` and `prod` remain sequential and exclude `classpath:db/dev` (guarded by an automated profile test).
 
 ### DD-006: Per-Module Persistence (`JPA` + `JdbcTemplate`)
 - **Decision:** Use Spring Data JPA for `intent`, `admin`, `webhook`, and `outbox` aggregates (leveraging `@Version` optimistic locking), and `JdbcTemplate` for `idempotency_record` (atomic SQL / unique-constraint handling) and upcoming `ledger`, `resolver` (`SKIP LOCKED`), and `routing` health upserts. Both share Spring's `JpaTransactionManager`.

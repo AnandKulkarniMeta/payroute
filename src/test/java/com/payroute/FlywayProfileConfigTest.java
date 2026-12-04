@@ -27,6 +27,10 @@ class FlywayProfileConfigTest {
         assertThat(dev.getProperty("spring.flyway.locations"))
                 .contains("classpath:db/migration")
                 .contains("classpath:db/dev");
+        assertThat(base.getProperty("spring.flyway.out-of-order")).isNull();
+        assertThat(prod.getProperty("spring.flyway.out-of-order")).isNull();
+        assertThat(test.getProperty("spring.flyway.out-of-order")).isNull();
+        assertThat(dev.getProperty("spring.flyway.out-of-order")).isEqualTo("true");
     }
 
     private Properties loadYaml(String resourcePath) {
