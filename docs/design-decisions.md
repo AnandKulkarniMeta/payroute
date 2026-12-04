@@ -14,14 +14,14 @@ This document records significant engineering decisions, alternatives considered
   - *Cons:* All modules share a single deployment unit and database connection pool, requiring strict package boundaries and transaction discipline (never holding DB connections across external PSP HTTP calls).
 
 ### DD-002: All PSP HTTP 5xx Responses Map to `UNKNOWN`
-- **Decision:** In `PspAdapter` outcome classification (Phase 2), any HTTP `5xx` response (`500`, `502`, `503`, `504`) from a PSP—not only socket read timeouts—is classified as `UNKNOWN`, never as a definite failure (`FAILED`).
+- **Decision:** In the SimPSP adapter, any HTTP `5xx` response (`500`, `502`, `503`, `504`) from a PSP—not only socket read timeouts—is classified as `UNKNOWN`, never as a definite failure (`FAILED`).
 - **Context & Conflict Resolution:** Earlier Phase 0 notes suggested transient `502`/`503` retries and failover. That is unsafe: a PSP proxy or server can commit a charge and crash before flushing the HTTP response, returning `502`/`503`.
 - **Trade-Offs:**
   - *Pros:* Eliminates double-charge risk on ambiguous server errors; enforces the core invariant ("at most one successful capture per intent").
   - *Cons:* Slightly higher volume routed through the Phase 5 `UNKNOWN` resolver instead of immediate failover.
 
 ### DD-003: Concurrent In-Flight `confirm` Returns `409 Conflict` (`confirm_in_progress`)
-- **Decision:** When `POST /v1/payment-intents/{id}/confirm` arrives while another request already holds the intent in `ROUTED` or `AUTH_PENDING`, PayRoute returns `409 Conflict` (`application/problem+json`, `errorCode: "confirm_in_progress"`). Once settled in `AUTHORISED`, `FAILED`, or `UNKNOWN`, repeated `confirm` calls return `200 OK` with the current state without calling the PSP again.
+- **Decision:** When `POST /v1/payment-intents/{id}/confirm` arrives while another request already holds the intent in `ROUTED` or `AUTH_PENDING`, PayRoute returns `409 Conflict` (`application/problem+json`, `errorCode: "confirm_in_progress"`). Once settled, repeats do not call the PSP again; `AUTHORISED` and `FAILED` return 200, while `UNKNOWN` returns 202.
 - **Alternatives Considered:** Returning `202 Accepted` for in-flight requests.
 - **Trade-Offs:**
   - *Pros:* `409` unambiguously tells the caller that a *different* request already owns the in-flight execution and they should poll `GET /v1/payment-intents/{id}` rather than assuming their request triggered async work.
@@ -47,3 +47,69 @@ This document records significant engineering decisions, alternatives considered
 - **Trade-Offs:**
   - *Pros:* Clean domain modeling where ORM shines, paired with predictable, bulk-friendly, injection-safe SQL where locking or append-only invariants matter.
   - *Cons:* Developers must ensure JPA flushes before `JdbcTemplate` reads/references newly persisted JPA rows within the same transaction.
+
+## 2026-12-05 — Phase 2 Decisions
+
+### DD-007: Two Short Transactions Around a PSP Call
+- **Decision:** `confirm` uses a first short `TransactionTemplate` transaction to conditionally claim a `CREATED` intent, insert its `PENDING` AUTH attempt and audit transitions. It calls the PSP after that transaction has committed. A second short transaction conditionally settles the intent, updates the attempt and records the final transition.
+- **Reasoning:** A database connection/transaction must not be held across network I/O. The conditional state/version update chooses one concurrent caller; the partial unique index on pending AUTH attempts provides an independent database backstop.
+- **Trade-Offs:** A process crash after transaction 1 leaves `AUTH_PENDING` plus a `PENDING` attempt. Further confirms return `409 confirm_in_progress` and do not call a PSP again. Phase 5's resolver is intentionally deferred.
+
+```text
+Merchant       Confirm API               PostgreSQL             SimPSP
+   |                |                        |                     |
+   |-- confirm ---->|                        |                     |
+   |                |-- Tx 1: CAS claim ---->|                     |
+   |                |   pending attempt      |                     |
+   |                |   CREATED->ROUTED      |                     |
+   |                |   ROUTED->AUTH_PENDING |                     |
+   |                |<-- commit -------------|                     |
+   |                |-- authorize (no DB transaction) ------------>|
+   |                |<-- result / timeout --------------------------|
+   |                |-- Tx 2: CAS settle ---->|                     |
+   |                |   update attempt       |                     |
+   |                |   append transition    |                     |
+   |                |<-- commit -------------|                     |
+   |<-- response ---|                        |                     |
+```
+
+### DD-008: Deterministic PSP Idempotency and Canonical Request Bytes
+- **Decision:** The one authorization attempt stores `payroute-{intentId}-auth-{attemptNo}` before the PSP call. The JSON body is serialized in the fixed field order `reference`, `amount_minor`, `currency`; `request_hash` hashes those exact bytes.
+- **Reasoning:** Reconstructing the same attempt later must reproduce the same key and payload. The simulator also enforces key/payload matching and returns the stored authorization immediately for a matching replay.
+- **Trade-Offs:** Phase 2 makes no retries or failover attempts. An ambiguous result remains `UNKNOWN`, never permission to try a different PSP.
+
+### DD-009: PSP Result Classification
+- **Decision:** Classification is centralized in `PspOutcomeClassifier`; only `Declined` and `RejectedBeforeSend` are definite failures. Every 5xx and read/request timeout is `Unknown`.
+
+| PSP response / exception | Adapter result | Reason |
+| --- | --- | --- |
+| HTTP 200, valid `approved` body | `Approved(pspRef)` | Explicit successful authorization response. |
+| HTTP 200, valid `declined` body | `Declined(code)` | Explicit definite decline. |
+| HTTP 200, malformed, missing, or unknown response fields/status | `Unknown(malformed_response)` | Cannot trust an incomplete success response. |
+| HTTP 400 or 422 | `RejectedBeforeSend` | PSP rejected the supplied request. |
+| HTTP 401 or 403 | `RejectedBeforeSend` (ERROR log) | Credentials/configuration fault; request was rejected. |
+| HTTP 409 | `Unknown` (ERROR log) | Idempotency conflict indicates a PayRoute defect; do not retry elsewhere. |
+| HTTP 429 | `RejectedBeforeSend` | PSP explicitly refused to process this request. |
+| Any HTTP 5xx | `Unknown(http_5xx)` | PSP may have performed the authorization before failing. |
+| Other 1xx, 3xx, or unlisted 4xx | `Unknown` | No contract-defined definite outcome. |
+| `ConnectException`, `UnknownHostException`, `HttpConnectTimeoutException` | `RejectedBeforeSend` | The request could not be sent/connection not established. Connect-timeout subclass is checked before its `HttpTimeoutException` parent. |
+| SSL handshake failure | `RejectedBeforeSend` | TLS negotiation precedes sending the request. |
+| Other `HttpTimeoutException` | `Unknown(read_timeout)` | Request may have reached and been processed by the PSP. |
+| `IOException` after send, e.g. connection reset | `Unknown` | The remote side may already have processed the request. |
+| `InterruptedException` | `Unknown`; restore interrupt flag | Interruption does not establish whether the PSP processed it. |
+| Any other exception | `Unknown` | Fail closed when outcome cannot be proven. |
+
+### DD-010: Confirmation Responses and No Extra Idempotency Header
+- **Decision:** A confirm is anchored to the existing intent and its state/version, so the endpoint needs no caller-supplied `Idempotency-Key`. `AUTHORISED` and `FAILED` return 200; `UNKNOWN` returns 202; `ROUTED`/`AUTH_PENDING` repeats return 409 `confirm_in_progress`; other states return 409 `invalid_state`.
+- **Reasoning:** The attempt key is deterministic and internal, while the database allows at most one pending AUTH attempt per intent. The intent ID is also the merchant's durable handle for polling an unknown outcome.
+- **Trade-Offs:** 202 means the outcome remains unresolved, not that a background Phase 2 worker will settle it. Merchants must not create another intent for the same order while the result is unknown.
+
+### DD-011: Routing and No-Route Handling
+- **Decision:** Active rules are evaluated in ascending priority and UUID order. Optional criteria include currency, inclusive minor-unit bounds, merchant ID, payment method and bank code. Only the first PSP in the chosen rule is used in this phase. The dev seed adds an INR-only `simpsp` rule and disables the old catch-all rule.
+- **Reasoning:** Deterministic ordering and explicit criteria make routing reproducible. A missing rule or unregistered adapter moves `CREATED -> FAILED` with `failure_code=no_route`, no attempt, and no PSP call; this transition is permitted only with cause `no_route`.
+- **Trade-Offs:** More PSPs in `psp_order`, routing health, failover, and adaptive/bandit selection are deferred.
+
+### DD-012: Simulator, Timeout Budget, and Deferred Work
+- **Decision:** The simulator uses deterministic SHA-256-derived values and in-memory state, and runs exactly one Uvicorn worker. The default merchant-facing confirm budget is 5 seconds; connect 1 second + read 3 seconds + 500 ms safety margin must be less than or equal to it. Tests use deadline 2 seconds, connect 500 ms and read 1 second.
+- **Reasoning:** One worker keeps key check/insert atomic within the event loop. The time budget gives clients a documented target and leaves margin after the PSP read timeout.
+- **Trade-Offs:** The confirm deadline is not enforced as a server-side cutoff; clients should set their own timeout above it. Simulator restart clears records and counters. Capture, webhooks, ledger, refunds, outbox, retries, failover, circuit breaker, and the unknown-outcome resolver remain deferred.

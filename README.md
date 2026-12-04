@@ -11,7 +11,7 @@ When a merchant platform orchestrates payments across multiple PSPs, a network t
 **PayRoute Core Invariant:**
 > For any `payment_intent`, **at most one successful capture ever exists**.
 
-Currently implemented: **Phase 1** (Modular monolith skeleton, PostgreSQL 16 Flyway schema & constraints, centralized `PaymentStateMachine`, idempotent intent creation, optimistic concurrency, dual JWT/API-key security, OpenAPI 3, Docker Compose, and Testcontainers integration suite).
+Phase 2 additionally enforces **at most one PSP authorization attempt per intent**: it records a pending attempt before sending and never retries an ambiguous result.
 
 ---
 
@@ -20,22 +20,25 @@ Currently implemented: **Phase 1** (Modular monolith skeleton, PostgreSQL 16 Fly
 PayRoute uses a modular monolith (`com.payroute.*`) backed by a single PostgreSQL 16 database so intent state transitions, audit history, and (in upcoming phases) double-entry ledger entries and outbox events commit in a single ACID transaction:
 
 - `api` — REST controllers, RFC 9457 `application/problem+json` error handling, dual auth (`JWT` + `X-API-Key`), OpenAPI 3
-- `intent` — `PaymentIntent` lifecycle, centralized `PaymentStateMachine`, idempotency service, optimistic locking (`@Version`)
+- `intent` — `PaymentIntent` lifecycle, two-transaction confirmation flow, centralized `PaymentStateMachine`, idempotency service, optimistic locking (`@Version`)
 - `common` — Canonical `RequestHasher` (SHA-256), `CorrelationIdFilter` (`X-Correlation-ID` MDC), typed problem exceptions
-- `routing`, `psp`, `webhook`, `ledger`, `outbox`, `resolver`, `admin` — Package boundaries prepared for Phases 2–8
+- `routing` — Deterministic active-rule matching and first-PSP selection
+- `psp` — SimPSP adapter and centralized response/exception classification
+- `webhook`, `ledger`, `outbox`, `resolver`, `admin` — Package boundaries prepared for later phases
 
 See [docs/design-document.md](docs/design-document.md) and [docs/design-decisions.md](docs/design-decisions.md) for architecture diagrams, state machine transitions, and trade-offs.
 
 ---
 
-## Tech Stack (Phase 1)
+## Tech Stack
 
 - **Java 21** (enforced via `maven-enforcer-plugin` `[21, 22)`) & **Maven Wrapper (`mvnw`)**
 - **Spring Boot 3.4.5** (Web, Data JPA, JDBC, Security, Validation, Actuator)
 - **PostgreSQL 16** & **Flyway** (`db/migration` for schema; `db/dev` loaded only under `dev`/`local` profiles)
+- **Python 3.12**, **FastAPI**, and **Uvicorn** for the single-worker in-memory simulator
 - **JJWT 0.12.6** (HS256 JWT) + **SHA-256 API key auth**
 - **Springdoc OpenAPI 2.8.6** (`/swagger-ui.html`, `/v3/api-docs`)
-- **JUnit 5**, **AssertJ**, **jqwik**, **Testcontainers (PostgreSQL 16)**
+- **JUnit 5**, **AssertJ**, **jqwik**, **Testcontainers (PostgreSQL 16 and the simulator image)**, **pytest**
 
 ---
 
@@ -45,29 +48,86 @@ See [docs/design-document.md](docs/design-document.md) and [docs/design-decision
 - **JDK 21** (`JAVA_HOME` pointing to Eclipse Temurin 21)
 - **Docker** (for `docker compose` and Testcontainers integration tests)
 
-### 1. Run with Docker Compose (App + PostgreSQL)
+### 1. Run the stack with Docker Compose
 
 ```bash
 cp .env.example .env
 docker compose up --build
 ```
 
-The API starts on `http://localhost:8080`:
+Compose starts PayRoute, PostgreSQL, and the simulator. The API starts on `http://localhost:8080`:
 - Health: `http://localhost:8080/actuator/health`
 - Swagger UI: `http://localhost:8080/swagger-ui.html`
 - OpenAPI JSON: `http://localhost:8080/v3/api-docs`
+- Simulator health: `http://localhost:8000/health`
+- Simulator config/stats: `http://localhost:8000/sim/config` and `http://localhost:8000/sim/stats`
 
-### 2. Run All Tests (Enforcer + Unit + Testcontainers PostgreSQL)
+The simulator stores idempotency records and counters in memory, so it runs with **exactly one Uvicorn worker**. Restarting it clears its state.
+
+The app's default confirm budget is 5 seconds. Its default PSP connect timeout (1 second), read timeout (3 seconds), and 500 ms safety margin must fit within that budget. This is a documented client timeout budget, not an enforced server-side cutoff; clients should set their own request timeout above it.
+
+### 2. Confirm a payment intent
+
+Create an intent as shown below, then confirm it using the returned intent ID:
+
+```bash
+curl -i -X POST http://localhost:8080/v1/payment-intents/INTENT_ID/confirm \
+  -H "X-API-Key: pr_dev_insecure_merchant_key_do_not_use_in_prod"
+```
+
+The confirm endpoint does not need an `Idempotency-Key`: the intent's state and the unique pending-attempt index are the idempotency anchor. For an `UNKNOWN` (`202`) result, do not create another intent for the same order; the PSP may have authorized it.
+
+| Result | HTTP | Meaning |
+| --- | ---: | --- |
+| `AUTHORISED` | 200 | Simulator approved; one authorization is recorded. |
+| `FAILED` | 200 | Definite decline/rejection, or no route; inspect `failureCode` and `attempts`. |
+| `UNKNOWN` | 202 | Outcome is ambiguous; no new authorization attempt will be made by another confirm. |
+| Already `ROUTED` / `AUTH_PENDING` | 409 | `confirm_in_progress`; poll the intent state. |
+| Other non-confirmable state | 409 | `invalid_state`. |
+
+### 3. Simulator configuration reference
+
+`POST /sim/config` replaces the complete configuration. Probabilities must total `1.0` within `1e-9`; invalid configurations return 422. `GET /sim/config` returns the current values.
+
+| Field | Type | Default | Meaning |
+| --- | --- | ---: | --- |
+| `seed` | integer | `1` | Seed for deterministic outcome, latency, decline-code, and status-enquiry choices. |
+| `approve_probability` | number | `0.80` | Probability of an approval. |
+| `decline_probability` | number | `0.10` | Probability of a definite decline. |
+| `timeout_before_processing_probability` | number | `0.02` | Timeout response without creating an authorization. |
+| `timeout_after_success_probability` | number | `0.02` | Create the authorization, then delay and return a timeout. |
+| `five_xx_before_processing_probability` | number | `0.03` | Return 503 without creating an authorization. |
+| `five_xx_after_success_probability` | number | `0.03` | Create the authorization, then return 502. |
+| `latency_mu` | number | `4.0` | Log-normal latency location parameter in log milliseconds. |
+| `latency_sigma` | number | `0.25` | Log-normal latency scale parameter. |
+| `fixed_latency_ms` | integer or `null` | `null` | Override the generated latency; intended for tests. |
+| `timeout_delay_ms` | integer | `3000` | Delay before timeout scenarios return. |
+| `forced_scenario` | string or `null` | `null` | Force one of `approve`, `decline`, `timeout_before_processing`, `timeout_after_success`, `5xx_before_processing`, or `5xx_after_success`. |
+| `status_enquiry_failure_rate` | number | `0.0` | Deterministic probability of a 503 from the status-enquiry endpoint. |
+
+The `X-Sim-Scenario` header is accepted only when the simulator starts with `SIM_TEST_MODE=true`; Compose runs it with test mode disabled. The header is for direct simulator tests, not forwarded by PayRoute.
+
+### 4. Run tests
+
+The test suites run on the host with local JDK 21; Maven is not run inside Docker. Docker must be running for Testcontainers.
 
 Windows PowerShell:
+
 ```powershell
+python -m pip install -r simulator/requirements.txt
+python -m pytest -q simulator
 .\mvnw.cmd verify
 ```
 
 Linux / macOS:
+
 ```bash
+python -m pip install -r simulator/requirements.txt
+python -m pytest -q simulator
 ./mvnw verify
 ```
+
+The Maven verification runs the Java unit tests and PostgreSQL/simulator Testcontainers integration suites. Simulator configuration tests run sequentially because simulator state is in memory.
 
 ---
 
@@ -77,7 +137,7 @@ Linux / macOS:
 - **`X-API-Key`** (for `MERCHANT`): looked up via unique index on SHA-256 hash (`merchant.api_key_hash`) and compared in constant time. Raw API keys are never logged.
 - **`Authorization: Bearer <jwt>`** (for `MERCHANT`, `OPS`, `FINANCE`, `ADMIN`): HS256 JWT signed with `PAYROUTE_JWT_SECRET`.
 - Sending **both** `Authorization` and `X-API-Key` headers simultaneously is rejected with HTTP `400` (`conflicting_auth_headers`).
-- Non-`ACTIVE` (`SUSPENDED`) merchants are rejected under both authentication methods.
+- Non-`ACTIVE` (`SUSPENDED` or `ARCHIVED`) merchants are rejected under both authentication methods.
 - `MERCHANT` callers are strictly scoped to their authenticated `merchantId`; cross-merchant `GET` requests return `404`.
 
 > **INSECURE DEV SEED WARNING:** When running with `SPRING_PROFILES_ACTIVE=dev`, Flyway loads `src/main/resources/db/dev/V1000__seed_dev_data.sql`, which seeds a **dev-only, insecure** merchant (`11111111-1111-1111-1111-111111111111`) with API key `pr_dev_insecure_merchant_key_do_not_use_in_prod`. **Never use this key or `dev` profile in production.** Both `prod` and `test` profiles strictly exclude `classpath:db/dev`.
@@ -96,7 +156,10 @@ curl -i -X POST http://localhost:8080/v1/payment-intents \
 
 ---
 
-## Known Limitations (Phase 1)
-- PSP adapters, simulator, confirm/capture orchestration, double-entry ledger, webhooks, refunds, outbox, and unknown-outcome resolver are scheduled for Phases 2–8 and not yet implemented.
+## Known Limitations (Phase 2)
+- The simulator is in-memory and single-process; restarting it loses its idempotency records and stats.
+- A process crash after recording an attempt but before committing the PSP result leaves the intent `AUTH_PENDING` with a `PENDING` attempt. Re-confirms return `409`; the Phase 5 resolver is needed to resolve this safely.
+- Capture orchestration, double-entry ledger, webhooks, refunds, outbox, unknown-outcome resolver, circuit breakers, retry/failover, and adaptive routing are deferred.
+- The confirm deadline is a merchant-facing design budget, not a server-enforced request cutoff.
 - All monetary amounts assume single-currency minor units (`BIGINT`) with no FX conversion.
 - HS256 JWT uses a static env secret instead of asymmetric JWKS + rotation.
