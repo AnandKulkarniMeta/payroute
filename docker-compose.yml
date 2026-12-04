@@ -1,0 +1,44 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: payroute-postgres
+    environment:
+      POSTGRES_DB: payroute
+      POSTGRES_USER: ${PAYROUTE_DB_USER:-payroute}
+      POSTGRES_PASSWORD: ${PAYROUTE_DB_PASSWORD:-payroute_dev_password}
+    ports:
+      - "5432:5432"
+    volumes:
+      - payroute_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PAYROUTE_DB_USER:-payroute} -d payroute"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  payroute:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: payroute-app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      SERVER_PORT: 8080
+      PAYROUTE_DB_URL: jdbc:postgresql://postgres:5432/payroute
+      PAYROUTE_DB_USER: ${PAYROUTE_DB_USER:-payroute}
+      PAYROUTE_DB_PASSWORD: ${PAYROUTE_DB_PASSWORD:-payroute_dev_password}
+      PAYROUTE_JWT_SECRET: ${PAYROUTE_JWT_SECRET:-dev-only-insecure-hs256-jwt-secret-change-in-production-32bytes!}
+      PAYROUTE_JWT_ISSUER: ${PAYROUTE_JWT_ISSUER:-payroute-local}
+    ports:
+      - "${PAYROUTE_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  payroute_pgdata:
