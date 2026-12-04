@@ -38,9 +38,28 @@ public class SimPspAdapter implements PspAdapter {
                     .POST(HttpRequest.BodyPublishers.ofByteArray(request.canonicalBody()))
                     .build();
             HttpResponse<byte[]> response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofByteArray());
-            return classifier.classifyResponse(response);
+            return classifier.classifyAuthorizationResponse(response);
         } catch (Exception exception) {
-            return classifier.classifyException(exception);
+            return classifier.classifyAuthorizationException(exception);
+        }
+    }
+
+    @Override
+    public CaptureResult capture(CaptureRequest request) {
+        try {
+            URI endpoint = properties.getBaseUrl().resolve(
+                    "/v1/authorizations/" + request.authorizationId() + "/capture"
+            );
+            HttpRequest httpRequest = HttpRequest.newBuilder(endpoint)
+                    .timeout(properties.getReadTimeout())
+                    .header("Content-Type", "application/json")
+                    .header("Idempotency-Key", request.idempotencyKey())
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(request.canonicalBody()))
+                    .build();
+            HttpResponse<byte[]> response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofByteArray());
+            return classifier.classifyCaptureResponse(response);
+        } catch (Exception exception) {
+            return classifier.classifyCaptureException(exception);
         }
     }
 }

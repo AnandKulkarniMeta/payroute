@@ -99,6 +99,21 @@ Merchant       Confirm API               PostgreSQL             SimPSP
 | `InterruptedException` | `Unknown`; restore interrupt flag | Interruption does not establish whether the PSP processed it. |
 | Any other exception | `Unknown` | Fail closed when outcome cannot be proven. |
 
+Capture uses the same classifier and preserves the rows above, with these
+operation-specific HTTP responses:
+
+| PSP response (`CAPTURE`) | Adapter result | Reason |
+| --- | --- | --- |
+| HTTP 404 | `Unknown` (ERROR log) | The stored authorization reference is missing at the PSP, indicating a PayRoute invariant violation. |
+| HTTP 409 (`not_capturable` or `already_captured`) | `Unknown` (ERROR log) | The PSP state conflicts with PayRoute's authorization/capture history; do not retry elsewhere. |
+| HTTP 422 | `RejectedBeforeSend` (ERROR log) | The capture request was rejected; an amount mismatch indicates a PayRoute bug. |
+| Any other HTTP response or transport exception | Same classification as the corresponding authorization row above | Capture must keep the same conservative handling for ambiguous network outcomes. |
+
+`CaptureRequest` sends only the stored full amount as canonical JSON
+(`{"amount_minor":N}`); its request hash is computed from those exact bytes.
+The PSP authorization ID and deterministic capture idempotency key are carried
+separately from the request body.
+
 ### DD-010: Confirmation Responses and No Extra Idempotency Header
 - **Decision:** A confirm is anchored to the existing intent and its state/version, so the endpoint needs no caller-supplied `Idempotency-Key`. `AUTHORISED` and `FAILED` return 200; `UNKNOWN` returns 202; `ROUTED`/`AUTH_PENDING` repeats return 409 `confirm_in_progress`; other states return 409 `invalid_state`.
 - **Reasoning:** The attempt key is deterministic and internal, while the database allows at most one pending AUTH attempt per intent. The intent ID is also the merchant's durable handle for polling an unknown outcome.
