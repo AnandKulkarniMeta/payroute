@@ -1,0 +1,10 @@
+spring:
+  flyway:
+    # Tests manage their own fixtures and must never rely on db/dev seed data.
+    locations: classpath:db/migration
+
+payroute:
+  security:
+    jwt:
+      secret: test-only-hs256-jwt-secret-at-least-32-bytes-long!!
+      issuer: payroute-test

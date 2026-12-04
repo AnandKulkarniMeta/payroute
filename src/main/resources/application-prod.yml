@@ -1,0 +1,14 @@
+spring:
+  datasource:
+    url: ${PAYROUTE_DB_URL}
+    username: ${PAYROUTE_DB_USER}
+    password: ${PAYROUTE_DB_PASSWORD}
+  flyway:
+    # Prod MUST never include classpath:db/dev.
+    locations: classpath:db/migration
+
+payroute:
+  security:
+    jwt:
+      secret: ${PAYROUTE_JWT_SECRET}
+      issuer: ${PAYROUTE_JWT_ISSUER:payroute}

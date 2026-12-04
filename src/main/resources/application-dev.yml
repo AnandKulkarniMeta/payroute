@@ -1,0 +1,4 @@
+spring:
+  flyway:
+    # Dev/local profile only: loads V1000__seed_dev_data.sql with insecure dev-only credentials.
+    locations: classpath:db/migration,classpath:db/dev

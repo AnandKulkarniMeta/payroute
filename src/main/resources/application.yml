@@ -1,0 +1,43 @@
+spring:
+  application:
+    name: payroute
+  datasource:
+    url: ${PAYROUTE_DB_URL:jdbc:postgresql://localhost:5432/payroute}
+    username: ${PAYROUTE_DB_USER:payroute}
+    password: ${PAYROUTE_DB_PASSWORD:payroute_dev_password}
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 5
+      connection-timeout: 5000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  port: ${SERVER_PORT:8080}
+  error:
+    include-message: never
+    include-stacktrace: never
+
+payroute:
+  security:
+    jwt:
+      secret: ${PAYROUTE_JWT_SECRET:dev-only-insecure-hs256-jwt-secret-change-in-production-32bytes!}
+      issuer: ${PAYROUTE_JWT_ISSUER:payroute-local}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+  api-docs:
+    path: /v3/api-docs
