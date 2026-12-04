@@ -89,6 +89,8 @@ class PspOutcomeClassifierTest {
 
         assertThat(classifier.classifyException(new SSLHandshakeException("handshake")))
                 .isEqualTo(new PspResult.RejectedBeforeSend("ssl_handshake_failed"));
+        assertThat(classifier.classifyException(new IOException("wrapped", new SSLHandshakeException("handshake"))))
+                .isEqualTo(new PspResult.RejectedBeforeSend("ssl_handshake_failed"));
         assertThat(classifier.classifyException(new HttpTimeoutException("read")))
                 .isEqualTo(new PspResult.Unknown("read_timeout"));
         assertThat(classifier.classifyException(new IOException("reset")))

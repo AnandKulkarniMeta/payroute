@@ -51,29 +51,38 @@ public class PspOutcomeClassifier {
     }
 
     public PspResult classifyException(Exception exception) {
-        if (exception instanceof HttpConnectTimeoutException) {
+        if (hasCause(exception, HttpConnectTimeoutException.class)) {
             return new PspResult.RejectedBeforeSend("connect_timeout");
         }
-        if (exception instanceof ConnectException) {
-            return new PspResult.RejectedBeforeSend("connection_refused");
-        }
-        if (exception instanceof UnknownHostException) {
+        if (hasCause(exception, UnknownHostException.class)) {
             return new PspResult.RejectedBeforeSend("unknown_host");
         }
-        if (exception instanceof SSLHandshakeException) {
+        if (hasCause(exception, ConnectException.class)) {
+            return new PspResult.RejectedBeforeSend("connection_refused");
+        }
+        if (hasCause(exception, SSLHandshakeException.class)) {
             return new PspResult.RejectedBeforeSend("ssl_handshake_failed");
         }
-        if (exception instanceof HttpTimeoutException) {
+        if (hasCause(exception, HttpTimeoutException.class)) {
             return new PspResult.Unknown("read_timeout");
         }
-        if (exception instanceof InterruptedException) {
+        if (hasCause(exception, InterruptedException.class)) {
             Thread.currentThread().interrupt();
             return new PspResult.Unknown("interrupted");
         }
-        if (exception instanceof IOException) {
+        if (hasCause(exception, IOException.class)) {
             return new PspResult.Unknown("io_error");
         }
         return new PspResult.Unknown("unexpected_error");
+    }
+
+    private boolean hasCause(Throwable throwable, Class<? extends Throwable> type) {
+        for (Throwable cause = throwable; cause != null; cause = cause.getCause()) {
+            if (type.isInstance(cause)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private PspResult classifySuccessBody(byte[] body) {
