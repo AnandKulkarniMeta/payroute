@@ -104,8 +104,52 @@ The confirm endpoint does not need an `Idempotency-Key`: the intent's state and 
 | `timeout_delay_ms` | integer | `3000` | Delay before timeout scenarios return. |
 | `forced_scenario` | string or `null` | `null` | Force one of `approve`, `decline`, `timeout_before_processing`, `timeout_after_success`, `5xx_before_processing`, or `5xx_after_success`. |
 | `status_enquiry_failure_rate` | number | `0.0` | Deterministic probability of a 503 from the status-enquiry endpoint. |
+| `capture_outcomes.capture_success` | number | `1.0` | Capture succeeds and is held by the simulator. |
+| `capture_outcomes.capture_declined` | number | `0.0` | Capture is definitively declined. |
+| `capture_outcomes.timeout_before_processing` | number | `0.0` | Return 504 without creating a capture. |
+| `capture_outcomes.timeout_after_success` | number | `0.0` | Create the capture, then return 504. |
+| `capture_outcomes.5xx_before_processing` | number | `0.0` | Return 503 without creating a capture. |
+| `capture_outcomes.5xx_after_success` | number | `0.0` | Create the capture, then return 502. |
+| `forced_capture_scenario` | string or `null` | `null` | Force one capture outcome for each new capture key; valid values are the six `capture_outcomes` keys. |
 
 The `X-Sim-Scenario` header is accepted only when the simulator starts with `SIM_TEST_MODE=true`; Compose runs it with test mode disabled. The header is for direct simulator tests, not forwarded by PayRoute.
+
+#### Capture simulator API
+
+```http
+POST /v1/authorizations/{authorization_id}/capture
+Idempotency-Key: payroute-intent-capture-1
+Content-Type: application/json
+
+{"amount_minor": 1200}
+```
+
+Only the full authorized amount is accepted. A successful response is
+`{"id":"...","authorization_id":"...","status":"captured","decline_code":null}`;
+a definite decline has `status:"declined"` and a `decline_code` of
+`authorization_expired` or `capture_not_allowed`. Unknown authorization IDs
+return 404, non-approved authorizations and already-captured authorizations
+return 409 (`not_capturable` and `already_captured` respectively), and a
+different amount returns 422.
+
+Capture outcomes are deterministic from the configured seed and idempotency
+key. `capture_outcomes` defaults to all-success and must sum to `1.0` within
+`1e-9`. A same-key/same-body replay returns the stored result without another
+capture or delay; a same-key/different-body request returns 422. For
+`timeout_after_success` and `5xx_after_success`, the initial request returns
+504 or 502 after the capture is held, while replay returns the stored captured
+result. Before-processing outcomes hold no capture. The simulator still uses
+the shared `fixed_latency_ms`, `latency_mu`, `latency_sigma`, and
+`timeout_delay_ms` settings for capture requests.
+
+`GET /v1/captures/by-key/{key}` returns the stored captured or declined result,
+or 404 if no result exists; it can return 503 according to
+`status_enquiry_failure_rate`. `/sim/stats` keeps the authorization keys
+`authorisations_held`, `requests_received`, and `per_outcome`, and adds
+`captures_held`, `duplicate_capture_attempts`, `capture_requests_received`,
+and `capture_per_outcome`. `captures_held` counts successful captures only.
+`POST /sim/reset` clears authorization and capture records, counters, and
+configuration.
 
 ### 4. Run tests
 
