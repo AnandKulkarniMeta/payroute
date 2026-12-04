@@ -31,10 +31,18 @@ server:
     include-stacktrace: never
 
 payroute:
+  confirm:
+    deadline: ${PAYROUTE_CONFIRM_DEADLINE:5s}
   security:
     jwt:
       secret: ${PAYROUTE_JWT_SECRET:dev-only-insecure-hs256-jwt-secret-change-in-production-32bytes!}
       issuer: ${PAYROUTE_JWT_ISSUER:payroute-local}
+
+psp:
+  simpsp:
+    base-url: ${PAYROUTE_SIMPSP_BASE_URL:http://localhost:8000}
+    connect-timeout: ${PAYROUTE_SIMPSP_CONNECT_TIMEOUT:1s}
+    read-timeout: ${PAYROUTE_SIMPSP_READ_TIMEOUT:3s}
 
 springdoc:
   swagger-ui:

@@ -4,7 +4,14 @@ spring:
     locations: classpath:db/migration
 
 payroute:
+  confirm:
+    deadline: 2s
   security:
     jwt:
       secret: test-only-hs256-jwt-secret-at-least-32-bytes-long!!
       issuer: payroute-test
+
+psp:
+  simpsp:
+    connect-timeout: 500ms
+    read-timeout: 1s
