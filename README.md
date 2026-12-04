@@ -63,6 +63,21 @@ Compose starts PayRoute, PostgreSQL, and the simulator. The API starts on `http:
 - Simulator health: `http://localhost:8000/health`
 - Simulator config/stats: `http://localhost:8000/sim/config` and `http://localhost:8000/sim/stats`
 
+Set `PAYROUTE_PORT` in `.env` to change the host port (for example, `8082`
+when `8080` is already occupied). Compose provisions `payroute_app` on a new
+database volume; Flyway uses the separate database-owner credentials.
+
+If reusing a database volume created before the app role was added, start the
+PostgreSQL service, wait for it to become healthy, then provision the role once:
+
+```powershell
+docker compose up -d postgres
+docker compose exec -T postgres sh /docker-entrypoint-initdb.d/01-create-app-role.sh
+```
+
+PayRoute then applies the additive V7 grants during startup. This procedure
+preserves the existing database volume and its data.
+
 The simulator stores idempotency records and counters in memory, so it runs with **exactly one Uvicorn worker**. Restarting it clears its state.
 
 The app's default confirm budget is 5 seconds. Its default PSP connect timeout (1 second), read timeout (3 seconds), and 500 ms safety margin must fit within that budget. This is a documented client timeout budget, not an enforced server-side cutoff; clients should set their own request timeout above it.
@@ -102,6 +117,22 @@ curl -i -X POST http://localhost:8080/v1/payment-intents/INTENT_ID/capture \
 | `UNKNOWN` | 202 | Outcome is ambiguous; PayRoute does not retry the capture. |
 | Already `CAPTURE_PENDING` | 409 | `capture_in_progress`; poll the payment intent. |
 | Other non-capturable state | 409 | `invalid_state`. |
+
+### Run a deterministic capture demo
+
+With the Compose stack running under the `dev` profile, run:
+
+```powershell
+$env:PAYROUTE_PORT = "8082" # Omit when the API is reachable on port 8080.
+.\scripts\demo.ps1
+```
+
+The script creates a fresh INR intent, temporarily forces simulator authorization
+and capture success, prints the API responses and final intent, then restores the
+simulator's previous configuration. It honors `PAYROUTE_PORT` and
+`SIMULATOR_PORT`; set `PAYROUTE_API_KEY` to use a different merchant key. The
+default key is the insecure development seed and must never be used outside a
+local development environment.
 
 ### 4. Simulator configuration reference
 
@@ -190,6 +221,9 @@ python -m pytest -q simulator
 ```
 
 The Maven verification runs the Java unit tests and PostgreSQL/simulator Testcontainers integration suites. Simulator configuration tests run sequentially because simulator state is in memory.
+
+The separately invoked ledger performance experiment and its measured results
+are documented in [docs/performance-run.md](docs/performance-run.md).
 
 ---
 

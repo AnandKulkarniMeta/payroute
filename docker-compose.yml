@@ -4,14 +4,16 @@ services:
     container_name: payroute-postgres
     environment:
       POSTGRES_DB: payroute
-      POSTGRES_USER: ${PAYROUTE_DB_USER:-payroute}
-      POSTGRES_PASSWORD: ${PAYROUTE_DB_PASSWORD:-payroute_dev_password}
+      POSTGRES_USER: ${PAYROUTE_FLYWAY_DB_USER:-payroute}
+      POSTGRES_PASSWORD: ${PAYROUTE_FLYWAY_DB_PASSWORD:-payroute_dev_password}
+      PAYROUTE_APP_DB_PASSWORD: ${PAYROUTE_APP_DB_PASSWORD:-payroute_app_dev_password}
     ports:
       - "5432:5432"
     volumes:
       - payroute_pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init/01-create-app-role.sh:/docker-entrypoint-initdb.d/01-create-app-role.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${PAYROUTE_DB_USER:-payroute} -d payroute"]
+      test: ["CMD-SHELL", "pg_isready -U ${PAYROUTE_FLYWAY_DB_USER:-payroute} -d payroute"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -49,8 +51,10 @@ services:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
       SERVER_PORT: 8080
       PAYROUTE_DB_URL: jdbc:postgresql://postgres:5432/payroute
-      PAYROUTE_DB_USER: ${PAYROUTE_DB_USER:-payroute}
-      PAYROUTE_DB_PASSWORD: ${PAYROUTE_DB_PASSWORD:-payroute_dev_password}
+      PAYROUTE_DB_USER: payroute_app
+      PAYROUTE_DB_PASSWORD: ${PAYROUTE_APP_DB_PASSWORD:-payroute_app_dev_password}
+      PAYROUTE_FLYWAY_DB_USER: ${PAYROUTE_FLYWAY_DB_USER:-payroute}
+      PAYROUTE_FLYWAY_DB_PASSWORD: ${PAYROUTE_FLYWAY_DB_PASSWORD:-payroute_dev_password}
       PAYROUTE_JWT_SECRET: ${PAYROUTE_JWT_SECRET:-dev-only-insecure-hs256-jwt-secret-change-in-production-32bytes!}
       PAYROUTE_JWT_ISSUER: ${PAYROUTE_JWT_ISSUER:-payroute-local}
       PAYROUTE_SIMPSP_BASE_URL: ${PAYROUTE_SIMPSP_BASE_URL:-http://simulator:8000}

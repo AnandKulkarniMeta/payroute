@@ -42,7 +42,7 @@ class ConfirmConnectionRefusedIntegrationTest extends AbstractPostgresIntegratio
     void connectionRefusedIsDefiniteFailureWithoutASecondPsp() {
         String apiKey = "connection-refused-" + UUID.randomUUID();
         UUID merchantId = seedMerchant("Closed Port Merchant", apiKey, MerchantStatus.ACTIVE);
-        jdbcTemplate.update(
+        ownerJdbcTemplate.update(
                 "INSERT INTO routing_rule (id, priority, match, psp_order, active) "
                         + "VALUES (?, 1, ?::jsonb, ARRAY['simpsp'], TRUE)",
                 UUID.randomUUID(),

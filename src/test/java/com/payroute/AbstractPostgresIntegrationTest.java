@@ -7,9 +7,11 @@ import com.payroute.intent.MerchantStatus;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
 
 import java.time.Instant;
@@ -20,14 +22,19 @@ import java.util.UUID;
 @ActiveProfiles("test")
 public abstract class AbstractPostgresIntegrationTest {
 
-    @ServiceConnection
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
             .withDatabaseName("payroute_test")
             .withUsername("payroute")
-            .withPassword("payroute");
+            .withPassword("payroute")
+            .withInitScript("create-payroute-app-role.sql");
 
     static {
         POSTGRES.start();
+    }
+
+    @DynamicPropertySource
+    static void registerDatabaseProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
     }
 
     @Autowired
@@ -36,12 +43,16 @@ public abstract class AbstractPostgresIntegrationTest {
     @Autowired
     protected JdbcTemplate jdbcTemplate;
 
+    protected final JdbcTemplate ownerJdbcTemplate = new JdbcTemplate(
+            new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+    );
+
     @Autowired
     protected JwtService jwtService;
 
     protected UUID seedMerchant(String name, String rawApiKey, MerchantStatus status) {
         UUID merchantId = UUID.randomUUID();
-        jdbcTemplate.update(
+        ownerJdbcTemplate.update(
                 "INSERT INTO merchant (id, name, api_key_hash, status) VALUES (?, ?, ?, ?)",
                 merchantId,
                 name,

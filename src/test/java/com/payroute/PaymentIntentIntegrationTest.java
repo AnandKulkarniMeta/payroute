@@ -260,11 +260,11 @@ class PaymentIntentIntegrationTest extends AbstractPostgresIntegrationTest {
         ))).isInstanceOf(DataIntegrityViolationException.class);
 
         // Append-only trigger must block UPDATE and DELETE on state_transition
-        assertThatThrownBy(() -> jdbcTemplate.update(
+        assertThatThrownBy(() -> ownerJdbcTemplate.update(
                 "UPDATE state_transition SET cause = 'TAMPERED' WHERE intent_id = ?", intentId
         )).isInstanceOf(DataAccessException.class);
 
-        assertThatThrownBy(() -> jdbcTemplate.update(
+        assertThatThrownBy(() -> ownerJdbcTemplate.update(
                 "DELETE FROM state_transition WHERE intent_id = ?", intentId
         )).isInstanceOf(DataAccessException.class);
 

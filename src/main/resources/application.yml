@@ -3,8 +3,8 @@ spring:
     name: payroute
   datasource:
     url: ${PAYROUTE_DB_URL:jdbc:postgresql://localhost:5432/payroute}
-    username: ${PAYROUTE_DB_USER:payroute}
-    password: ${PAYROUTE_DB_PASSWORD:payroute_dev_password}
+    username: ${PAYROUTE_DB_USER:payroute_app}
+    password: ${PAYROUTE_DB_PASSWORD:payroute_app_dev_password}
     hikari:
       maximum-pool-size: 20
       minimum-idle: 5
@@ -20,6 +20,8 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+    user: ${PAYROUTE_FLYWAY_DB_USER:payroute}
+    password: ${PAYROUTE_FLYWAY_DB_PASSWORD:payroute_dev_password}
   mvc:
     problemdetails:
       enabled: true

@@ -1,10 +1,14 @@
 spring:
   datasource:
+    username: payroute_app
+    password: payroute_app_test_password
     hikari:
       maximum-pool-size: 5
   flyway:
     # Tests manage their own fixtures and must never rely on db/dev seed data.
     locations: classpath:db/migration
+    user: payroute
+    password: payroute
 
 payroute:
   confirm:

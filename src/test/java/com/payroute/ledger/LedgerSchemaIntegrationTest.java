@@ -149,8 +149,24 @@ class LedgerSchemaIntegrationTest extends AbstractPostgresIntegrationTest {
         );
 
         for (String statement : new String[]{"TRUNCATE account", "TRUNCATE ledger_entry"}) {
-            Throwable failure = catchThrowable(() -> jdbcTemplate.execute(statement));
+            Throwable failure = catchThrowable(() -> ownerJdbcTemplate.execute(statement));
             assertFailureContains(failure, "cannot truncate a table referenced in a foreign key constraint");
+        }
+    }
+
+    @Test
+    void applicationRoleCannotMutateLedgerTables() {
+        Fixture fixture = fixture();
+
+        assertThat(jdbcTemplate.queryForObject("SELECT current_user", String.class))
+                .isEqualTo("payroute_app");
+        for (String statement : List.of(
+                "UPDATE account SET code = code WHERE id = '" + fixture.debitAccountId() + "'",
+                "DELETE FROM ledger_entry WHERE id = '" + fixture.entryId() + "'",
+                "TRUNCATE posting"
+        )) {
+            Throwable failure = catchThrowable(() -> jdbcTemplate.execute(statement));
+            assertFailureContains(failure, "permission denied");
         }
     }
 
@@ -258,7 +274,7 @@ class LedgerSchemaIntegrationTest extends AbstractPostgresIntegrationTest {
 
     private Throwable attemptSql(String statement) {
         return catchThrowable(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            jdbcTemplate.execute(statement);
+            ownerJdbcTemplate.execute(statement);
             throw new IllegalStateException("SQL unexpectedly succeeded: " + statement);
         }));
     }

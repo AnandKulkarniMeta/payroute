@@ -313,7 +313,7 @@ class ConfirmPaymentIntegrationTest extends AbstractPostgresIntegrationTest {
     @Test
     void unregisteredFirstPspIsTreatedAsNoRoute() {
         Fixture fixture = fixture(true);
-        jdbcTemplate.update(
+        ownerJdbcTemplate.update(
                 "UPDATE routing_rule SET psp_order = ARRAY['unregistered'] WHERE match->>'merchant_id' = ?",
                 fixture.merchantId().toString()
         );
@@ -345,7 +345,11 @@ class ConfirmPaymentIntegrationTest extends AbstractPostgresIntegrationTest {
 
         for (MerchantStatus inactive : List.of(MerchantStatus.SUSPENDED, MerchantStatus.ARCHIVED)) {
             Fixture inactiveFixture = fixture(true);
-            jdbcTemplate.update("UPDATE merchant SET status = ? WHERE id = ?", inactive.name(), inactiveFixture.merchantId());
+            ownerJdbcTemplate.update(
+                    "UPDATE merchant SET status = ? WHERE id = ?",
+                    inactive.name(),
+                    inactiveFixture.merchantId()
+            );
             assertThat(confirm(inactiveFixture).getStatusCode().value()).isEqualTo(403);
         }
         assertThat(requestsReceived()).isZero();
@@ -601,7 +605,10 @@ class ConfirmPaymentIntegrationTest extends AbstractPostgresIntegrationTest {
 
         Fixture inactive = fixture(true);
         assertThat(confirm(inactive).getStatusCode().value()).isEqualTo(200);
-        jdbcTemplate.update("UPDATE merchant SET status = 'SUSPENDED' WHERE id = ?", inactive.merchantId());
+        ownerJdbcTemplate.update(
+                "UPDATE merchant SET status = 'SUSPENDED' WHERE id = ?",
+                inactive.merchantId()
+        );
         assertThat(capture(inactive).getStatusCode().value()).isEqualTo(403);
         assertThat(captureRequestsReceived()).isZero();
     }
@@ -614,7 +621,7 @@ class ConfirmPaymentIntegrationTest extends AbstractPostgresIntegrationTest {
                     {"currency":"INR","min_amount_minor":1000,"max_amount_minor":5000,
                      "merchant_id":"%s","payment_method":"UPI","bank_code":"HDFC"}
                     """.formatted(merchantId);
-            jdbcTemplate.update(
+            ownerJdbcTemplate.update(
                     "INSERT INTO routing_rule (id, priority, match, psp_order, active) "
                             + "VALUES (?, 100, ?::jsonb, ARRAY['simpsp'], TRUE)",
                     UUID.randomUUID(),

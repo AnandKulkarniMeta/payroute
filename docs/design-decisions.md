@@ -130,9 +130,15 @@ separately from the request body.
 - **Trade-Offs:** The confirm deadline is not enforced as a server-side cutoff; clients should set their own timeout above it. Simulator restart clears records and counters. At the end of Phase 2, capture, webhooks, ledger, refunds, outbox, retries, failover, circuit breaker, and the unknown-outcome resolver were deferred to subsequent phases.
 
 ### DD-013: Ledger Immutability Layers
-- **Decision:** Ledger tables use least-privilege application grants, PostgreSQL foreign keys, and append-only triggers. The application role is denied UPDATE, DELETE, and TRUNCATE; foreign keys protect referenced rows; triggers reject owner-level row mutation and supported TRUNCATE statements.
+- **Decision:** Ledger tables use least-privilege application grants, PostgreSQL foreign keys, and append-only triggers. The application role receives only SELECT and INSERT on ledger tables, so UPDATE, DELETE, and TRUNCATE are denied; foreign keys protect referenced rows; triggers reject owner-level row mutation and supported TRUNCATE statements. Mutable payment tables receive only the additional operations needed by the request flows.
 - **PostgreSQL Behavior:** A direct owner `TRUNCATE account` or `TRUNCATE ledger_entry` is rejected by PostgreSQL's native foreign-key dependency check before the table's BEFORE TRUNCATE trigger executes. Tests and the demo must report this as a native FK refusal, not as an append-only trigger error. `TRUNCATE posting` and multi-table/cascade attempts are separately checked against the append-only triggers.
 - **Trade-Offs:** These layers protect against application mistakes and an application-level compromise, not a malicious database owner or superuser, who can alter privileges, constraints, or triggers. External audit and backups remain necessary in a real system.
+
+### DD-017: Separate Database Roles
+- **Decision:** PayRoute uses the `payroute` database owner for Flyway and a non-owner `payroute_app` role for application traffic. The runtime role can read merchants and routes, mutate payment intents/attempts/idempotency records, append transition and ledger rows, and read the derived balance view. It receives no DDL or ledger mutation privileges.
+- **Provisioning:** Compose initializes the runtime role on a new database volume. Integration tests bootstrap the same restricted role and connect separately as the owner only for fixture setup and owner-level trigger checks. Deployments outside Compose must provision both roles and apply the V7 grants before starting PayRoute.
+- **Trade-Offs:** The Compose init script runs only when PostgreSQL initializes a new data directory. Existing volumes require a one-time execution of the role-provisioning script before the new application container can connect.
+
 
 ### DD-014: Immutable Ledger Posting Contract
 - **Decision:** Ledger writes run only inside an existing transaction (`MANDATORY`). Entries and postings are inserted once; reversals append a new entry that mirrors a capture's lines rather than mutating it. Missing accounts are created lazily from the supported PSP receivable and merchant payable account-code prefixes.
