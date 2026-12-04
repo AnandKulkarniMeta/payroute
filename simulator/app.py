@@ -3,6 +3,7 @@ import hashlib
 import json
 import math
 import os
+from statistics import NormalDist
 import uuid
 from typing import Literal
 
@@ -95,20 +96,24 @@ outcome_counts = {outcome: 0 for outcome in OUTCOMES}
 test_mode = os.getenv("SIM_TEST_MODE", "false").lower() == "true"
 
 
-def _uniforms(seed: int, key: str) -> tuple[float, float, float]:
+def _uniforms(seed: int, key: str) -> tuple[float, float]:
     digest = hashlib.sha256(f"{seed}:{key}".encode("utf-8")).digest()
     scale = float(1 << 64)
     return (
         int.from_bytes(digest[0:8], "big") / scale,
         int.from_bytes(digest[8:16], "big") / scale,
-        int.from_bytes(digest[16:24], "big") / scale,
     )
+
+
+def _uniform(seed: int, key: str) -> float:
+    digest = hashlib.sha256(f"{seed}:{key}".encode("utf-8")).digest()
+    return int.from_bytes(digest[0:8], "big") / float(1 << 64)
 
 
 def _scenario_for(key: str) -> Outcome:
     if config.forced_scenario is not None:
         return config.forced_scenario
-    choice, _, _ = _uniforms(config.seed, key)
+    choice, _ = _uniforms(config.seed, key)
     cumulative = 0.0
     for outcome, probability in zip(OUTCOMES, config.probabilities, strict=True):
         cumulative += probability
@@ -120,9 +125,9 @@ def _scenario_for(key: str) -> Outcome:
 def _latency_ms(key: str) -> int:
     if config.fixed_latency_ms is not None:
         return config.fixed_latency_ms
-    _, uniform, _ = _uniforms(config.seed, key)
-    uniform = max(uniform, 1e-15)
-    return max(0, round(math.exp(config.latency_mu + config.latency_sigma * math.sqrt(-2 * math.log(uniform)))))
+    _, uniform = _uniforms(config.seed, key)
+    normal = NormalDist().inv_cdf(min(max(uniform, 1e-15), 1 - 1e-15))
+    return max(0, round(math.exp(config.latency_mu + config.latency_sigma * normal)))
 
 
 def _request_hash(request: AuthorizationRequest) -> str:
@@ -179,7 +184,7 @@ async def authorize(
     decline_code = None
     status: Literal["approved", "declined"] = "approved"
     if scenario == "decline":
-        _, _, decline_uniform = _uniforms(config.seed, idempotency_key)
+        decline_uniform = _uniform(config.seed, f"{idempotency_key}:decline")
         decline_code = DECLINE_CODES[min(int(decline_uniform * len(DECLINE_CODES)), len(DECLINE_CODES) - 1)]
         status = "declined"
     else:
@@ -209,7 +214,7 @@ async def authorize(
 
 @app.get("/v1/authorizations/by-key/{key}", response_model=AuthorizationResponse)
 async def get_authorization_by_key(key: str):
-    _, _, status_uniform = _uniforms(config.seed, f"{key}:status")
+    status_uniform = _uniform(config.seed, f"{key}:status")
     if status_uniform < config.status_enquiry_failure_rate:
         raise HTTPException(status_code=503, detail="Status enquiry temporarily unavailable")
     record = records.get(key)
