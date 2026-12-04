@@ -140,3 +140,7 @@ separately from the request body.
 - **Time Contract:** An omitted `effectiveAt` defaults to the injected UTC `Clock`. Explicit effective timestamps may be backdated but cannot be later than the current clock instant. `created_at` always comes from that clock.
 - **Validation:** Before database writes, the service checks line count, positive amounts, currency/account-code agreement, balanced totals with overflow detection, and the reversal reference shape. PostgreSQL's deferred constraints remain the final balance and append-only backstop.
 - **Trade-Offs:** The initial chart is intentionally limited to PSP receivables and merchant payables. This slice does not yet include settlement, fees, or additional account classes.
+
+### DD-015: Capture Failure Rollback Guard
+- **Decision:** `CAPTURE_PENDING -> AUTHORISED` is permitted only through the state-transition service when the actor is exactly `capture-flow` and the cause is `capture_failed` or `capture_not_sent`. The edge remains absent from the general transition table and monotonic progression rules; every other cause or actor is rejected.
+- **Deferred Database Protections:** State-transition legality is currently enforced by the application state machine, not a database transition trigger. The existing `state_transition` table also lacks TRUNCATE protection. Both protections remain deferred; this phase does not change the existing schema for them.

@@ -87,6 +87,42 @@ class PaymentStateMachineTest {
     }
 
     @Test
+    void captureRollbackRequiresAnApprovedCauseAndCaptureFlowActor() {
+        for (String cause : Set.of("capture_failed", "capture_not_sent")) {
+            assertThatCode(() -> stateMachine.assertTransition(
+                    PaymentState.CAPTURE_PENDING,
+                    PaymentState.AUTHORISED,
+                    cause,
+                    "capture-flow"
+            )).doesNotThrowAnyException();
+        }
+
+        assertThatThrownBy(() -> stateMachine.assertTransition(
+                PaymentState.CAPTURE_PENDING,
+                PaymentState.AUTHORISED,
+                "capture_failed",
+                "confirm-flow"
+        )).isInstanceOf(IllegalStateTransitionException.class);
+        assertThatThrownBy(() -> stateMachine.assertTransition(
+                PaymentState.CAPTURE_PENDING,
+                PaymentState.AUTHORISED,
+                "capture_unknown",
+                "capture-flow"
+        )).isInstanceOf(IllegalStateTransitionException.class);
+        assertThatThrownBy(() -> stateMachine.assertTransition(
+                PaymentState.CAPTURE_PENDING,
+                PaymentState.AUTHORISED,
+                "capture_failed"
+        )).isInstanceOf(IllegalStateTransitionException.class);
+
+        assertThat(stateMachine.isAllowed(PaymentState.CAPTURE_PENDING, PaymentState.AUTHORISED)).isFalse();
+        assertThat(stateMachine.isMonotonicProgression(
+                PaymentState.CAPTURE_PENDING,
+                PaymentState.AUTHORISED
+        )).isFalse();
+    }
+
+    @Test
     void monotonicRankRuleBlocksRegressionsAndNonMonotonicEvents() {
         // Valid forward async/webhook progressions
         assertThat(stateMachine.isMonotonicProgression(PaymentState.CREATED, PaymentState.ROUTED)).isTrue();

@@ -19,6 +19,8 @@ import java.util.Set;
 public class PaymentStateMachine {
 
     private static final Logger log = LoggerFactory.getLogger(PaymentStateMachine.class);
+    private static final String CAPTURE_FLOW_ACTOR = "capture-flow";
+    private static final Set<String> CAPTURE_ROLLBACK_CAUSES = Set.of("capture_failed", "capture_not_sent");
 
     private static final Map<PaymentState, Set<PaymentState>> TRANSITIONS;
 
@@ -103,6 +105,19 @@ public class PaymentStateMachine {
             throw new IllegalStateTransitionException("CREATED may transition to FAILED only for no_route");
         }
         assertTransition(from, to);
+    }
+
+    public void assertTransition(PaymentState from, PaymentState to, String cause, String actor) {
+        if (from == PaymentState.CAPTURE_PENDING && to == PaymentState.AUTHORISED) {
+            if (CAPTURE_FLOW_ACTOR.equals(actor) && CAPTURE_ROLLBACK_CAUSES.contains(cause)) {
+                return;
+            }
+            log.warn("Rejected CAPTURE_PENDING -> AUTHORISED transition cause={} actor={}", cause, actor);
+            throw new IllegalStateTransitionException(
+                    "CAPTURE_PENDING may return to AUTHORISED only for a capture failure or unsent request"
+            );
+        }
+        assertTransition(from, to, cause);
     }
 
     /**

@@ -98,7 +98,7 @@ public class PaymentIntentPersistenceService {
                 .orElseThrow(() -> new ResourceNotFoundException("intent_not_found", "Payment intent not found"));
 
         PaymentState previous = intent.getState();
-        stateMachine.assertTransition(previous, targetState, cause);
+        stateMachine.assertTransition(previous, targetState, cause, actor);
 
         Instant now = Instant.now();
         intent.applyValidatedTransition(targetState, now);
