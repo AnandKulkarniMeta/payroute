@@ -25,7 +25,9 @@ PayRoute uses a modular monolith (`com.payroute.*`) backed by a single PostgreSQ
 - `common` — Canonical `RequestHasher` (SHA-256), `CorrelationIdFilter` (`X-Correlation-ID` MDC), typed problem exceptions
 - `routing` — Deterministic active-rule matching and first-PSP selection
 - `psp` — SimPSP adapter and centralized response/exception classification
-- `webhook`, `outbox`, `resolver`, `admin` — Package boundaries prepared for later phases
+- `webhook` — signed SimPSP webhook verification, event processing, and duplicate/order safety
+- `admin` — read-only operational views, including paginated webhook-event history
+- `outbox`, `resolver` — package boundaries reserved for later phases
 
 See [docs/design-document.md](docs/design-document.md) and [docs/design-decisions.md](docs/design-decisions.md) for architecture diagrams, state machine transitions, and trade-offs.
 
@@ -146,6 +148,76 @@ curl -i -X POST http://localhost:8080/v1/payment-intents/INTENT_ID/capture \
 | `forced_capture_scenario` | string or `null` | `null` | Force one capture outcome for each new capture key; valid values are the six `capture_outcomes` keys. |
 
 The `X-Sim-Scenario` header is accepted only when the simulator starts with `SIM_TEST_MODE=true`; Compose runs it with test mode disabled. The header is for direct simulator tests, not forwarded by PayRoute.
+
+#### Webhook configuration and API
+
+The simulator configuration includes this nested `webhooks` object. `POST
+/sim/config` replaces the complete config, so include the full returned
+configuration, including this object, when updating it. Compose supplies the
+development secret and target URL from
+`SIM_WEBHOOK_SECRET` and `SIM_WEBHOOK_TARGET_URL`; webhook delivery remains
+disabled until `enabled` is set to `true`.
+
+```json
+{
+  "webhooks": {
+    "enabled": false,
+    "target_url": "http://app:8080/v1/webhooks/simpsp",
+    "secret": "dev-only-insecure-sim-webhook-secret-change-in-production-32bytes!",
+    "delivery_mode": "hold",
+    "pending_events_enabled": false,
+    "pending_delay_ms": 0,
+    "result_delay_ms": 0,
+    "jitter_ms": 0,
+    "duplicate_probability": 0.0,
+    "duplicate_delay_ms": 0,
+    "drop_probability": 0.0,
+    "max_delivery_attempts": 3,
+    "retry_backoff_ms": 100
+  }
+}
+```
+
+`delivery_mode` is `hold` or `push`; push mode requires an absolute HTTP(S)
+`target_url`. The secret must be at least 32 characters. The example secret is
+insecure and for local development only. Delay and probability controls
+deterministically model pending/result ordering, jitter, duplicate deliveries,
+and dropped deliveries.
+
+Created events have this schema (capture events identify their original
+authorization; `capture_id` and `decline_code` may be `null`):
+
+```json
+{
+  "event_id": "evt_<24 lowercase hex characters>",
+  "type": "authorization.approved",
+  "created_at": "2026-01-01T12:00:00Z",
+  "data": {
+    "idempotency_key": "payroute-intent-auth-...",
+    "reference": "payment-intent-uuid",
+    "authorization_id": "auth_...",
+    "capture_id": null,
+    "amount_minor": 1200,
+    "currency": "INR",
+    "decline_code": null
+  }
+}
+```
+
+Deliveries are signed over the exact UTF-8 body bytes using
+`X-Sim-Signature: t=<unix_seconds>,v1=<hex>`. Use
+`GET /sim/webhooks/events` to inspect event delivery status and
+`GET /sim/webhooks/events/{event_id}/delivery` to retrieve a hold-mode
+delivery's headers and body. `POST /sim/webhooks/emit` is test-mode-only.
+`/sim/stats` adds `webhook_events_created`, `deliveries_attempted`,
+`deliveries_acked`, `deliveries_failed`, and `deliveries_dropped`.
+
+PayRoute accepts signed notifications at `POST /v1/webhooks/simpsp` and
+exposes a read-only, OPS/ADMIN-only event history at
+`GET /v1/admin/webhook-events`. The API returns event outcomes such as
+`APPLIED`, `ALREADY_APPLIED`, `IGNORED_INFORMATIONAL`, `UNMATCHED`,
+`MISMATCH`, and `CONFLICT`; duplicate deliveries return `DUPLICATE` without
+creating another stored event.
 
 #### Capture simulator API
 
@@ -274,7 +346,7 @@ curl -i -X POST http://localhost:8080/v1/payment-intents \
 - A process crash after recording an attempt but before committing the PSP result leaves the intent `AUTH_PENDING` with a `PENDING` attempt. Re-confirms return `409`; the Phase 5 resolver is needed to resolve this safely.
 - A process crash after recording a capture attempt leaves the intent `CAPTURE_PENDING` with a `PENDING` attempt. Re-captures return `409`; an ambiguous PSP outcome also returns `202`. The unknown-outcome resolver is not implemented yet.
 - Database-level state-transition legality and TRUNCATE protection for `state_transition` are deferred; those protections currently rely on application checks and the existing row-mutation trigger.
-- Webhooks, refunds, settlement, fees, outbox, unknown-outcome resolver, circuit breakers, retry/failover, and adaptive routing are deferred.
+- The unknown-outcome resolver, status-enquiry polling, refunds, settlement, fees, outbox notifications, circuit breakers, retry/failover, and adaptive routing are deferred.
 - The confirm deadline is a merchant-facing design budget, not a server-enforced request cutoff.
 - All monetary amounts assume single-currency minor units (`BIGINT`) with no FX conversion.
 - HS256 JWT uses a static env secret instead of asymmetric JWKS + rotation.

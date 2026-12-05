@@ -99,7 +99,9 @@ class WebhookConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     enabled: bool = False
-    target_url: str | None = None
+    target_url: str | None = Field(
+        default_factory=lambda: os.getenv("SIM_WEBHOOK_TARGET_URL")
+    )
     secret: str | None = Field(
         default_factory=lambda: os.getenv("SIM_WEBHOOK_SECRET"),
         min_length=32,

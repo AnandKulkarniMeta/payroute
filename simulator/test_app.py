@@ -120,6 +120,18 @@ def test_probability_validation_for_config():
     assert client.post("/sim/config", json=values).status_code == 422
 
 
+def test_webhook_defaults_read_secret_and_target_from_environment(monkeypatch):
+    secret = "environment-webhook-secret-with-at-least-32-characters"
+    target_url = "http://app:8080/v1/webhooks/simpsp"
+    monkeypatch.setenv("SIM_WEBHOOK_SECRET", secret)
+    monkeypatch.setenv("SIM_WEBHOOK_TARGET_URL", target_url)
+
+    webhook_config = simulator.WebhookConfig()
+
+    assert webhook_config.secret == secret
+    assert webhook_config.target_url == target_url
+
+
 def test_test_header_only_allowed_in_test_mode(monkeypatch):
     monkeypatch.setattr(simulator, "test_mode", False)
     response = client.post(

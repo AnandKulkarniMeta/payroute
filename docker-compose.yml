@@ -25,6 +25,9 @@ services:
     container_name: payroute-simulator
     environment:
       SIM_TEST_MODE: "false"
+      # Insecure development-only fallback; replace it through .env outside local development.
+      SIM_WEBHOOK_SECRET: ${SIM_WEBHOOK_SECRET:-dev-only-insecure-sim-webhook-secret-change-in-production-32bytes!}
+      SIM_WEBHOOK_TARGET_URL: ${SIM_WEBHOOK_TARGET_URL:-http://app:8080/v1/webhooks/simpsp}
     ports:
       - "${SIMULATOR_PORT:-8000}:8000"
     healthcheck:
@@ -57,12 +60,17 @@ services:
       PAYROUTE_FLYWAY_DB_PASSWORD: ${PAYROUTE_FLYWAY_DB_PASSWORD:-payroute_dev_password}
       PAYROUTE_JWT_SECRET: ${PAYROUTE_JWT_SECRET:-dev-only-insecure-hs256-jwt-secret-change-in-production-32bytes!}
       PAYROUTE_JWT_ISSUER: ${PAYROUTE_JWT_ISSUER:-payroute-local}
+      SIM_WEBHOOK_SECRET: ${SIM_WEBHOOK_SECRET:-dev-only-insecure-sim-webhook-secret-change-in-production-32bytes!}
       PAYROUTE_SIMPSP_BASE_URL: ${PAYROUTE_SIMPSP_BASE_URL:-http://simulator:8000}
       PAYROUTE_CONFIRM_DEADLINE: ${PAYROUTE_CONFIRM_DEADLINE:-5s}
       PAYROUTE_SIMPSP_CONNECT_TIMEOUT: ${PAYROUTE_SIMPSP_CONNECT_TIMEOUT:-1s}
       PAYROUTE_SIMPSP_READ_TIMEOUT: ${PAYROUTE_SIMPSP_READ_TIMEOUT:-3s}
     ports:
       - "${PAYROUTE_PORT:-8080}:8080"
+    networks:
+      default:
+        aliases:
+          - app
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health | grep -q UP"]
       interval: 10s
