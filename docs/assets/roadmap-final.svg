@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="2020" viewBox="0 0 800 2020" role="img" aria-labelledby="title desc">
+  <title id="title">Planned PayRoute design for Phases 5 to 8</title>
+  <desc id="desc">A planned design, not built yet. It shows a circuit breaker pausing traffic to an unavailable payment company, a second company used only after a definite failure, and a resolver checking a silent payment with its original company before any retry. Refunds, outbox notifications, manual review, and a balanced ledger are also planned. The design goal is to never charge twice.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
+      <path d="M1 1 L11 6 L1 11 Z" fill="#88c9ff"/>
+    </marker>
+    <marker id="arrow-green" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
+      <path d="M1 1 L11 6 L1 11 Z" fill="#6eddb1"/>
+    </marker>
+  </defs>
+  <rect x="8" y="8" width="784" height="2004" rx="32" fill="#0b1423" stroke="#6e5231" stroke-width="4"/>
+  <rect x="32" y="32" width="736" height="112" rx="20" fill="#47341d" stroke="#f6d17c" stroke-width="3"/>
+  <text x="400" y="78" text-anchor="middle" fill="#fff0c6" font-family="Arial, Helvetica, sans-serif" font-size="29" font-weight="700">PLANNED DESIGN — Phases 5 to 8, NOT BUILT YET</text>
+  <text x="400" y="119" text-anchor="middle" fill="#f6d17c" font-family="Arial, Helvetica, sans-serif" font-size="26">Design concept only</text>
+
+  <text x="48" y="200" fill="#f5f8ff" font-family="Arial, Helvetica, sans-serif" font-size="38" font-weight="700">Safer decisions when a provider fails</text>
+
+  <rect x="32" y="230" width="736" height="770" rx="26" fill="#111e30" stroke="#2b4058" stroke-width="3"/>
+  <text x="64" y="278" fill="#88c9ff" font-family="Arial, Helvetica, sans-serif" font-size="27" font-weight="700">WHEN COMPANY A IS DOWN</text>
+
+  <rect x="80" y="310" width="640" height="88" rx="16" fill="#1b2b40" stroke="#4e6681" stroke-width="2"/>
+  <text x="400" y="346" text-anchor="middle" fill="#f5f8ff" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="700">Online shop sends a payment request</text>
+  <text x="400" y="380" text-anchor="middle" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="24">PayRoute sends it to the chosen company</text>
+  <path d="M400 398 L400 430" fill="none" stroke="#88c9ff" stroke-width="4" marker-end="url(#arrow)"/>
+
+  <rect x="80" y="438" width="640" height="88" rx="16" fill="#1b2b40" stroke="#5b9ed1" stroke-width="2"/>
+  <text x="400" y="474" text-anchor="middle" fill="#f5f8ff" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="700">PayRoute requests a payment result</text>
+  <text x="400" y="508" text-anchor="middle" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="24">Company A is the first choice</text>
+  <path d="M400 526 L400 558" fill="none" stroke="#88c9ff" stroke-width="4" marker-end="url(#arrow)"/>
+
+  <rect x="80" y="566" width="640" height="88" rx="16" fill="#33252a" stroke="#b66569" stroke-width="2"/>
+  <text x="400" y="602" text-anchor="middle" fill="#ffd7d2" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="700">Company A is DOWN</text>
+  <text x="400" y="636" text-anchor="middle" fill="#e1b4b1" font-family="Arial, Helvetica, sans-serif" font-size="24">Stop sending new traffic to A</text>
+  <path d="M400 654 L400 686" fill="none" stroke="#f6d17c" stroke-width="4" marker-end="url(#arrow)"/>
+
+  <rect x="80" y="694" width="640" height="92" rx="16" fill="#302b20" stroke="#b48b45" stroke-width="2"/>
+  <text x="400" y="732" text-anchor="middle" fill="#fff3d4" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="700">Circuit breaker pauses calls to A</text>
+  <text x="400" y="767" text-anchor="middle" fill="#dfcfac" font-family="Arial, Helvetica, sans-serif" font-size="24">It prevents more traffic while A is down</text>
+  <path d="M400 786 L400 820" fill="none" stroke="#6eddb1" stroke-width="4" marker-end="url(#arrow-green)"/>
+  <circle r="8" fill="#a9f0d1">
+    <animateMotion dur="8s" repeatCount="indefinite" path="M400 786 L400 820"/>
+  </circle>
+
+  <rect x="80" y="828" width="640" height="92" rx="16" fill="#14283a" stroke="#3b755f" stroke-width="2"/>
+  <text x="400" y="866" text-anchor="middle" fill="#f5f8ff" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="700">Company B is used only when safe</text>
+  <text x="400" y="901" text-anchor="middle" fill="#a9f0d1" font-family="Arial, Helvetica, sans-serif" font-size="23">Only if A definitely did not process the payment</text>
+  <text x="400" y="950" text-anchor="middle" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="22">A timeout is unknown, not proof of failure.</text>
+  <text x="400" y="980" text-anchor="middle" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="22">It must not trigger another charge.</text>
+
+  <rect x="32" y="1020" width="736" height="500" rx="26" fill="#111e30" stroke="#2b4058" stroke-width="3"/>
+  <text x="64" y="1068" fill="#88c9ff" font-family="Arial, Helvetica, sans-serif" font-size="27" font-weight="700">WHEN A PAYMENT COMPANY GOES SILENT</text>
+
+  <rect x="80" y="1090" width="640" height="88" rx="16" fill="#302b20" stroke="#b48b45" stroke-width="2"/>
+  <text x="400" y="1127" text-anchor="middle" fill="#fff3d4" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="700">Payment stays UNKNOWN — do not retry</text>
+  <text x="400" y="1161" text-anchor="middle" fill="#dfcfac" font-family="Arial, Helvetica, sans-serif" font-size="24">The company may have processed it already</text>
+  <path d="M400 1178 L400 1210" fill="none" stroke="#88c9ff" stroke-width="4" marker-end="url(#arrow)"/>
+
+  <rect x="80" y="1218" width="640" height="88" rx="16" fill="#1b2b40" stroke="#5b9ed1" stroke-width="2"/>
+  <text x="400" y="1255" text-anchor="middle" fill="#f5f8ff" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="700">Resolver checks the original company</text>
+  <text x="400" y="1289" text-anchor="middle" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="24">It asks for the saved payment's status</text>
+  <path d="M400 1306 L400 1338" fill="none" stroke="#88c9ff" stroke-width="4" marker-end="url(#arrow)"/>
+  <circle r="8" fill="#88c9ff">
+    <animateMotion dur="9s" repeatCount="indefinite" path="M400 1306 L400 1338"/>
+  </circle>
+
+  <rect x="80" y="1346" width="640" height="88" rx="16" fill="#1b2b40" stroke="#4e6681" stroke-width="2"/>
+  <text x="400" y="1383" text-anchor="middle" fill="#f5f8ff" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="700">Original company answers first</text>
+  <text x="400" y="1417" text-anchor="middle" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="24">Only then can PayRoute decide what to do</text>
+  <text x="400" y="1460" text-anchor="middle" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="22">Check the original company and saved payment key</text>
+  <text x="400" y="1490" text-anchor="middle" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="22">before considering any retry.</text>
+
+  <text x="48" y="1580" fill="#f5f8ff" font-family="Arial, Helvetica, sans-serif" font-size="31" font-weight="700">Other planned pieces</text>
+  <rect x="40" y="1605" width="220" height="140" rx="16" fill="#17283c" stroke="#4e6681" stroke-width="2"/>
+  <text x="150" y="1657" text-anchor="middle" fill="#f5f8ff" font-family="Arial, Helvetica, sans-serif" font-size="28" font-weight="700">Refunds</text>
+  <text x="150" y="1702" text-anchor="middle" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="24">PLANNED</text>
+
+  <rect x="290" y="1605" width="220" height="140" rx="16" fill="#17283c" stroke="#4e6681" stroke-width="2"/>
+  <text x="400" y="1651" text-anchor="middle" fill="#f5f8ff" font-family="Arial, Helvetica, sans-serif" font-size="27" font-weight="700">Outbox</text>
+  <text x="400" y="1685" text-anchor="middle" fill="#f5f8ff" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700">notifications</text>
+  <text x="400" y="1710" text-anchor="middle" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="20">planned</text>
+  <text x="400" y="1734" text-anchor="middle" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="20">shop updates</text>
+
+  <rect x="540" y="1605" width="220" height="140" rx="16" fill="#17283c" stroke="#4e6681" stroke-width="2"/>
+  <text x="650" y="1651" text-anchor="middle" fill="#f5f8ff" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700">Manual-review</text>
+  <text x="650" y="1685" text-anchor="middle" fill="#f5f8ff" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700">queue</text>
+  <text x="650" y="1724" text-anchor="middle" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="22">planned decisions</text>
+
+  <rect x="120" y="1780" width="560" height="140" rx="20" fill="#14283a" stroke="#3b755f" stroke-width="3"/>
+  <text x="400" y="1836" text-anchor="middle" fill="#a9f0d1" font-family="Arial, Helvetica, sans-serif" font-size="31" font-weight="700">Ledger stays balanced</text>
+  <text x="400" y="1884" text-anchor="middle" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="27">Design goal: never charge twice.</text>
+</svg>

@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="790" viewBox="0 0 1200 790" role="img" aria-labelledby="title desc">
+  <title id="title">Simplified payment states in PayRoute</title>
+  <desc id="desc">The simplified states are Created, Authorised, Captured, Failed, and Unknown. Intermediate routing and pending states are noted. A signed webhook can settle an Unknown payment as Authorised, Captured, or Failed, depending on the operation and verified result.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
+      <path d="M1 1 L11 6 L1 11 Z" fill="#6eddb1"/>
+    </marker>
+    <marker id="arrow-muted" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
+      <path d="M1 1 L11 6 L1 11 Z" fill="#88c9ff"/>
+    </marker>
+  </defs>
+  <rect x="8" y="8" width="1184" height="774" rx="36" fill="#0b1423" stroke="#30425a" stroke-width="4"/>
+  <text x="55" y="82" fill="#f5f8ff" font-family="Arial, Helvetica, sans-serif" font-size="46" font-weight="700">The payment states, simplified</text>
+  <text x="55" y="124" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="28">Intermediate steps are real; this picture groups them for clarity.</text>
+
+  <rect x="70" y="195" width="245" height="118" rx="20" fill="#1b2b40" stroke="#5b9ed1" stroke-width="3"/>
+  <text x="192" y="248" text-anchor="middle" fill="#f5f8ff" font-family="Arial, Helvetica, sans-serif" font-size="34" font-weight="700">Created</text>
+  <text x="192" y="286" text-anchor="middle" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="24">starts here</text>
+
+  <path d="M315 254 L425 254" fill="none" stroke="#6eddb1" stroke-width="5" marker-end="url(#arrow)"/>
+  <text x="370" y="174" text-anchor="middle" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="23">route + approve</text>
+
+  <rect x="430" y="195" width="245" height="118" rx="20" fill="#1b2b40" stroke="#6eddb1" stroke-width="3"/>
+  <text x="552" y="248" text-anchor="middle" fill="#f5f8ff" font-family="Arial, Helvetica, sans-serif" font-size="34" font-weight="700">Authorised</text>
+  <text x="552" y="276" text-anchor="middle" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="24">approved, not yet</text>
+  <text x="552" y="300" text-anchor="middle" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="24">captured</text>
+
+  <path d="M675 254 L785 254" fill="none" stroke="#6eddb1" stroke-width="5" marker-end="url(#arrow)"/>
+  <text x="730" y="174" text-anchor="middle" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="23">collect</text>
+
+  <rect x="790" y="195" width="300" height="118" rx="20" fill="#14283a" stroke="#3b755f" stroke-width="3"/>
+  <text x="940" y="248" text-anchor="middle" fill="#f5f8ff" font-family="Arial, Helvetica, sans-serif" font-size="34" font-weight="700">Captured</text>
+  <text x="940" y="286" text-anchor="middle" fill="#a9f0d1" font-family="Arial, Helvetica, sans-serif" font-size="24">ledger is posted</text>
+
+  <path d="M192 313 C192 388 235 390 260 423" fill="none" stroke="#88c9ff" stroke-width="4" marker-end="url(#arrow-muted)"/>
+  <text x="183" y="377" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="21">no route</text>
+  <rect x="120" y="430" width="280" height="108" rx="20" fill="#33252a" stroke="#b66569" stroke-width="3"/>
+  <text x="260" y="493" text-anchor="middle" fill="#ffd7d2" font-family="Arial, Helvetica, sans-serif" font-size="34" font-weight="700">Failed</text>
+
+  <path d="M552 313 C552 370 640 378 650 423" fill="none" stroke="#f6d17c" stroke-width="4" stroke-dasharray="10 9" marker-end="url(#arrow-muted)"/>
+  <text x="605" y="377" text-anchor="middle" fill="#dfcfac" font-family="Arial, Helvetica, sans-serif" font-size="21">a result is unclear</text>
+  <rect x="500" y="430" width="300" height="108" rx="20" fill="#332b24" stroke="#b48b45" stroke-width="3"/>
+  <text x="650" y="493" text-anchor="middle" fill="#fff3d4" font-family="Arial, Helvetica, sans-serif" font-size="34" font-weight="700">Unknown</text>
+
+  <path d="M800 484 L845 484" fill="none" stroke="#88c9ff" stroke-width="5" marker-end="url(#arrow-muted)"/>
+  <rect x="850" y="414" width="300" height="142" rx="20" fill="#17283c" stroke="#5b9ed1" stroke-width="2"/>
+  <text x="1000" y="454" text-anchor="middle" fill="#88c9ff" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700">Unknown → settled by</text>
+  <text x="1000" y="488" text-anchor="middle" fill="#88c9ff" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700">a signed webhook</text>
+  <text x="1000" y="528" text-anchor="middle" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="21">Authorised · Captured · Failed</text>
+
+  <rect x="70" y="600" width="1080" height="150" rx="20" fill="#111e30" stroke="#2b4058" stroke-width="2"/>
+  <text x="105" y="644" fill="#f5f8ff" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700">Real intermediate states:</text>
+  <text x="105" y="686" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="22">ROUTED and AUTH_PENDING lead to authorisation; CAPTURE_PENDING leads to capture.</text>
+  <text x="105" y="724" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="21">UNKNOWN may enter MANUAL_REVIEW (queue: PLANNED); retryable auth failure can re-route.</text>
+</svg>

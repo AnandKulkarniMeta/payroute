@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="660" viewBox="0 0 1200 660" role="img" aria-labelledby="title desc">
+  <title id="title">Why an unknown payment result is dangerous</title>
+  <desc id="desc">Three panels show a charge being sent, the connection dropping, and the question of whether the money moved. The two bad choices are charging twice or losing the sale. The books must also balance.</desc>
+  <rect x="8" y="8" width="1184" height="644" rx="36" fill="#0b1423" stroke="#30425a" stroke-width="4"/>
+  <text x="55" y="84" fill="#f5f8ff" font-family="Arial, Helvetica, sans-serif" font-size="46" font-weight="700">One lost reply creates two bad guesses</text>
+
+  <rect x="45" y="142" width="340" height="400" rx="26" fill="#111e30" stroke="#2b4058" stroke-width="3"/>
+  <circle cx="92" cy="198" r="29" fill="#5b9ed1"/>
+  <text x="92" y="209" text-anchor="middle" fill="#07111f" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="700">1</text>
+  <text x="75" y="278" fill="#f5f8ff" font-family="Arial, Helvetica, sans-serif" font-size="38" font-weight="700">Charge sent</text>
+  <text x="75" y="330" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="29">The shop asks the</text>
+  <text x="75" y="370" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="29">payment company</text>
+  <text x="75" y="410" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="29">to collect the money.</text>
+  <path d="M100 470 L320 470" fill="none" stroke="#5b9ed1" stroke-width="6"/>
+  <path d="M100 450 L100 490 M320 450 L320 490" stroke="#5b9ed1" stroke-width="6"/>
+
+  <rect x="430" y="142" width="340" height="400" rx="26" fill="#111e30" stroke="#2b4058" stroke-width="3"/>
+  <circle cx="477" cy="198" r="29" fill="#f6d17c"/>
+  <text x="477" y="209" text-anchor="middle" fill="#07111f" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="700">2</text>
+  <text x="460" y="278" fill="#f5f8ff" font-family="Arial, Helvetica, sans-serif" font-size="38" font-weight="700">Connection drops</text>
+  <text x="460" y="330" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="29">The company may have</text>
+  <text x="460" y="370" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="29">processed the charge,</text>
+  <text x="460" y="410" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="29">but its reply is lost.</text>
+  <path d="M480 475 L720 475" fill="none" stroke="#f6d17c" stroke-width="6" stroke-dasharray="18 15"/>
+
+  <rect x="815" y="142" width="340" height="400" rx="26" fill="#111e30" stroke="#2b4058" stroke-width="3"/>
+  <circle cx="862" cy="198" r="29" fill="#ff9b8f"/>
+  <text x="862" y="209" text-anchor="middle" fill="#07111f" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="700">3</text>
+  <text x="845" y="278" fill="#f5f8ff" font-family="Arial, Helvetica, sans-serif" font-size="34" font-weight="700">Did money move?</text>
+  <rect x="845" y="312" width="280" height="72" rx="16" fill="#3a242b"/>
+  <text x="985" y="358" text-anchor="middle" fill="#ffd7d2" font-family="Arial, Helvetica, sans-serif" font-size="28" font-weight="700">Charge twice</text>
+  <rect x="845" y="402" width="280" height="72" rx="16" fill="#382f20"/>
+  <text x="985" y="448" text-anchor="middle" fill="#ffedc4" font-family="Arial, Helvetica, sans-serif" font-size="28" font-weight="700">Lose the sale</text>
+  <text x="985" y="510" text-anchor="middle" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="23">Neither guess is safe.</text>
+
+  <text x="600" y="606" text-anchor="middle" fill="#a9f0d1" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="700">And the books must also balance.</text>
+</svg>

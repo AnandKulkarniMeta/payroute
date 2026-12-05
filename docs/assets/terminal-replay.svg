@@ -1,0 +1,272 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1504" viewBox="0 0 1000 1504" role="img" aria-labelledby="title desc">
+  <title id="title">Animated excerpt from the saved Phase 4 demo output</title>
+  <desc id="desc">Selected, ordered lines from the real saved Phase 4 transcript. Ellipses mark skipped lines. The transcript is not edited except for ANSI removal and line truncation.</desc>
+  <defs>
+    <clipPath id="line-0">
+    <rect x="46" y="214" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="0.00s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-1">
+    <rect x="46" y="242" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="0.22s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-2">
+    <rect x="46" y="270" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="0.44s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-3">
+    <rect x="46" y="298" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="0.66s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-4">
+    <rect x="46" y="326" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="0.88s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-5">
+    <rect x="46" y="354" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="1.10s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-6">
+    <rect x="46" y="382" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="1.32s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-7">
+    <rect x="46" y="410" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="1.54s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-8">
+    <rect x="46" y="438" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="1.76s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-9">
+    <rect x="46" y="466" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="1.98s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-10">
+    <rect x="46" y="494" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="2.20s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-11">
+    <rect x="46" y="522" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="2.42s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-12">
+    <rect x="46" y="550" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="2.64s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-13">
+    <rect x="46" y="578" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="2.86s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-14">
+    <rect x="46" y="606" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="3.08s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-15">
+    <rect x="46" y="634" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="3.30s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-16">
+    <rect x="46" y="662" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="3.52s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-17">
+    <rect x="46" y="690" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="3.74s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-18">
+    <rect x="46" y="718" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="3.96s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-19">
+    <rect x="46" y="746" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="4.18s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-20">
+    <rect x="46" y="774" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="4.40s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-21">
+    <rect x="46" y="802" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="4.62s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-22">
+    <rect x="46" y="830" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="4.84s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-23">
+    <rect x="46" y="858" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="5.06s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-24">
+    <rect x="46" y="886" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="5.28s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-25">
+    <rect x="46" y="914" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="5.50s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-26">
+    <rect x="46" y="942" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="5.72s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-27">
+    <rect x="46" y="970" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="5.94s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-28">
+    <rect x="46" y="998" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="6.16s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-29">
+    <rect x="46" y="1026" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="6.38s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-30">
+    <rect x="46" y="1054" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="6.60s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-31">
+    <rect x="46" y="1082" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="6.82s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-32">
+    <rect x="46" y="1110" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="7.04s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-33">
+    <rect x="46" y="1138" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="7.26s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-34">
+    <rect x="46" y="1166" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="7.48s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-35">
+    <rect x="46" y="1194" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="7.70s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-36">
+    <rect x="46" y="1222" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="7.92s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-37">
+    <rect x="46" y="1250" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="8.14s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-38">
+    <rect x="46" y="1278" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="8.36s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-39">
+    <rect x="46" y="1306" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="8.58s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-40">
+    <rect x="46" y="1334" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="8.80s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-41">
+    <rect x="46" y="1362" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="9.02s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+    <clipPath id="line-42">
+    <rect x="46" y="1390" width="0" height="30">
+      <animate attributeName="width" values="0;900;900;0;0" keyTimes="0;0.06;0.72;0.84;1" dur="20s" begin="9.24s" repeatCount="indefinite"/>
+    </rect>
+    </clipPath>
+  </defs>
+  <rect x="8" y="8" width="984" height="1488" rx="30" fill="#0b1423" stroke="#30425a" stroke-width="4"/>
+  <rect x="30" y="30" width="940" height="132" rx="20" fill="#142238" stroke="#30425a" stroke-width="2"/>
+  <circle cx="62" cy="62" r="9" fill="#ff8d8d"/>
+  <circle cx="92" cy="62" r="9" fill="#f6d17c"/>
+  <circle cx="122" cy="62" r="9" fill="#6eddb1"/>
+  <text x="50" y="107" fill="#f5f8ff" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700">Excerpt from a real run — full output in docs/demo-output-phase4.txt</text>
+  <text x="50" y="142" fill="#9fb2c9" font-family="Arial, Helvetica, sans-serif" font-size="20">Selected original lines · order preserved · "..." marks skipped output</text>
+  <rect x="30" y="180" width="940" height="1284" rx="18" fill="#070d17" stroke="#26364a" stroke-width="2"/>
+  <text x="48" y="238" clip-path="url(#line-0)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">...</text>
+  <text x="48" y="266" clip-path="url(#line-1)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">Fresh Compose containers are healthy; sim...</text>
+  <text x="48" y="294" clip-path="url(#line-2)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">...</text>
+  <text x="48" y="322" clip-path="url(#line-3)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">Step 1: Run a normal authorization and ca...</text>
+  <text x="48" y="350" clip-path="url(#line-4)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">...</text>
+  <text x="48" y="378" clip-path="url(#line-5)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">authorization.approved | evt_792a55052d56...</text>
+  <text x="48" y="406" clip-path="url(#line-6)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">PASS step 1: normal synchronous flow comp...</text>
+  <text x="48" y="434" clip-path="url(#line-7)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">...</text>
+  <text x="48" y="462" clip-path="url(#line-8)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">Step 2: Resolve UNKNOWN authorization fro...</text>
+  <text x="48" y="490" clip-path="url(#line-9)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">...</text>
+  <text x="48" y="518" clip-path="url(#line-10)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">webhook: UNKNOWN -&gt; AUTHORISED (auth_conf...</text>
+  <text x="48" y="546" clip-path="url(#line-11)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">PASS step 2: authorization timeout return...</text>
+  <text x="48" y="574" clip-path="url(#line-12)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">...</text>
+  <text x="48" y="602" clip-path="url(#line-13)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">Step 3: Resolve UNKNOWN capture by webhoo...</text>
+  <text x="48" y="630" clip-path="url(#line-14)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">...</text>
+  <text x="48" y="658" clip-path="url(#line-15)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">PASS step 3: UNKNOWN capture resolved, ex...</text>
+  <text x="48" y="686" clip-path="url(#line-16)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">...</text>
+  <text x="48" y="714" clip-path="url(#line-17)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">Step 4: Drop every webhook during a silen...</text>
+  <text x="48" y="742" clip-path="url(#line-18)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">...</text>
+  <text x="48" y="770" clip-path="url(#line-19)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">PASS step 4: simulator held the capture b...</text>
+  <text x="48" y="798" clip-path="url(#line-20)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">...</text>
+  <text x="48" y="826" clip-path="url(#line-21)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">Step 5: Duplicate every push delivery; pr...</text>
+  <text x="48" y="854" clip-path="url(#line-22)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">...</text>
+  <text x="48" y="882" clip-path="url(#line-23)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">Simulator stored events=2, deliveries_ack...</text>
+  <text x="48" y="910" clip-path="url(#line-24)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">PASS step 5: each event was acknowledged ...</text>
+  <text x="48" y="938" clip-path="url(#line-25)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">...</text>
+  <text x="48" y="966" clip-path="url(#line-26)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">Step 6: Deliver result before pending; ve...</text>
+  <text x="48" y="994" clip-path="url(#line-27)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">...</text>
+  <text x="48" y="1022" clip-path="url(#line-28)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">authorization.pending | evt_24288ca6b3706...</text>
+  <text x="48" y="1050" clip-path="url(#line-29)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">authorization.approved | evt_a6e43a4e54a0...</text>
+  <text x="48" y="1078" clip-path="url(#line-30)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">PASS step 6: the delayed pending delivery...</text>
+  <text x="48" y="1106" clip-path="url(#line-31)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">...</text>
+  <text x="48" y="1134" clip-path="url(#line-32)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">Step 7: Reject tampered, wrong-secret, ex...</text>
+  <text x="48" y="1162" clip-path="url(#line-33)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">...</text>
+  <text x="48" y="1190" clip-path="url(#line-34)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">tampered=401 wrong_secret=401 old_timesta...</text>
+  <text x="48" y="1218" clip-path="url(#line-35)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">PASS step 7: all four invalid deliveries ...</text>
+  <text x="48" y="1246" clip-path="url(#line-36)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">...</text>
+  <text x="48" y="1274" clip-path="url(#line-37)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">Step 8: Emit a signed mismatched capture ...</text>
+  <text x="48" y="1302" clip-path="url(#line-38)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">...</text>
+  <text x="48" y="1330" clip-path="url(#line-39)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">capture.captured | evt_demo_mismatch_3c54...</text>
+  <text x="48" y="1358" clip-path="url(#line-40)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">PASS step 8: correctly signed amount mism...</text>
+  <text x="48" y="1386" clip-path="url(#line-41)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">...</text>
+  <text x="48" y="1414" clip-path="url(#line-42)" fill="#d9e8f7" font-family="Courier New, monospace" font-size="28" xml:space="preserve">All Phase 4 demo checks passed.</text>
+</svg>

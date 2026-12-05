@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1160" viewBox="0 0 1200 1160" role="img" aria-labelledby="title desc">
+  <title id="title">How PayRoute handles a payment today</title>
+  <desc id="desc">An online shop sends an illustrative payment to PayRoute. PayRoute asks a payment company to approve and collect it, then records matching debit and credit lines. If the company goes silent, PayRoute marks the payment UNKNOWN, does not retry, and can settle it after a signed message arrives.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
+      <path d="M1 1 L11 6 L1 11 Z" fill="#6eddb1"/>
+    </marker>
+    <marker id="arrow-blue" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
+      <path d="M1 1 L11 6 L1 11 Z" fill="#88c9ff"/>
+    </marker>
+  </defs>
+  <rect x="8" y="8" width="1184" height="1144" rx="38" fill="#0b1423" stroke="#30425a" stroke-width="4"/>
+  <text x="60" y="82" fill="#f5f8ff" font-family="Arial, Helvetica, sans-serif" font-size="48" font-weight="700">A payment, handled safely</text>
+  <text x="60" y="126" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="30">PSP = payment company · ₹1,200 is an illustration only</text>
+
+  <rect x="40" y="154" width="1120" height="470" rx="28" fill="#111e30" stroke="#2b4058" stroke-width="3"/>
+  <text x="78" y="210" fill="#6eddb1" font-family="Arial, Helvetica, sans-serif" font-size="32" font-weight="700">A CLEAR RESULT: APPROVE, COLLECT, BALANCE</text>
+
+  <rect x="60" y="260" width="300" height="132" rx="20" fill="#1b2b40" stroke="#4e6681" stroke-width="2"/>
+  <text x="210" y="310" text-anchor="middle" fill="#f5f8ff" font-family="Arial, Helvetica, sans-serif" font-size="34" font-weight="700">Online shop</text>
+  <text x="210" y="354" text-anchor="middle" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="27">sends ₹1,200 request</text>
+
+  <rect x="450" y="260" width="300" height="132" rx="20" fill="#1b2b40" stroke="#5b9ed1" stroke-width="3"/>
+  <text x="600" y="310" text-anchor="middle" fill="#f5f8ff" font-family="Arial, Helvetica, sans-serif" font-size="34" font-weight="700">PayRoute</text>
+  <text x="600" y="354" text-anchor="middle" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="26">asks to approve, then collect</text>
+
+  <rect x="840" y="260" width="300" height="132" rx="20" fill="#1b2b40" stroke="#4e6681" stroke-width="2"/>
+  <text x="990" y="310" text-anchor="middle" fill="#f5f8ff" font-family="Arial, Helvetica, sans-serif" font-size="32" font-weight="700">Payment company</text>
+  <text x="990" y="354" text-anchor="middle" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="27">approves and collects</text>
+
+  <path d="M360 326 L450 326" fill="none" stroke="#6eddb1" stroke-width="5" marker-end="url(#arrow)"/>
+  <path d="M750 326 L840 326" fill="none" stroke="#6eddb1" stroke-width="5" marker-end="url(#arrow)"/>
+  <circle r="9" fill="#f8d57e">
+    <animateMotion dur="6s" repeatCount="indefinite" path="M360 326 L450 326"/>
+  </circle>
+  <path d="M990 392 C990 452 600 452 600 392" fill="none" stroke="#88c9ff" stroke-width="4" marker-end="url(#arrow-blue)"/>
+  <text x="795" y="449" text-anchor="middle" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="25">approved · captured</text>
+  <circle r="8" fill="#88c9ff">
+    <animateMotion dur="8s" repeatCount="indefinite" path="M990 392 C990 452 600 452 600 392"/>
+  </circle>
+
+  <rect x="165" y="480" width="870" height="105" rx="18" fill="#14283a" stroke="#3b755f" stroke-width="2"/>
+  <text x="600" y="520" text-anchor="middle" fill="#f5f8ff" font-family="Arial, Helvetica, sans-serif" font-size="29" font-weight="700">The ledger records two matching lines</text>
+  <text x="600" y="559" text-anchor="middle" fill="#a9f0d1" font-family="Arial, Helvetica, sans-serif" font-size="28">Debit PSP receivable ₹1,200  =  Credit merchant payable ₹1,200</text>
+
+  <rect x="40" y="650" width="1120" height="455" rx="28" fill="#111e30" stroke="#2b4058" stroke-width="3"/>
+  <text x="78" y="708" fill="#f6d17c" font-family="Arial, Helvetica, sans-serif" font-size="32" font-weight="700">WHEN THE PAYMENT COMPANY GOES QUIET</text>
+
+  <rect x="80" y="754" width="450" height="116" rx="18" fill="#1b2b40" stroke="#4e6681" stroke-width="2"/>
+  <text x="305" y="800" text-anchor="middle" fill="#f5f8ff" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="700">PayRoute sends the request</text>
+  <text x="305" y="840" text-anchor="middle" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="27">the reply does not arrive</text>
+
+  <path d="M530 812 L670 812" fill="none" stroke="#f6d17c" stroke-width="4" stroke-dasharray="10 10" marker-end="url(#arrow)"/>
+  <text x="600" y="786" text-anchor="middle" fill="#f6d17c" font-family="Arial, Helvetica, sans-serif" font-size="22">silent</text>
+
+  <rect x="670" y="754" width="450" height="116" rx="18" fill="#332b24" stroke="#b48b45" stroke-width="2"/>
+  <text x="895" y="800" text-anchor="middle" fill="#fff3d4" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="700">Payment company is silent</text>
+  <text x="895" y="840" text-anchor="middle" fill="#dfcfac" font-family="Arial, Helvetica, sans-serif" font-size="26">PayRoute cannot guess the result</text>
+
+  <rect x="75" y="934" width="300" height="118" rx="18" fill="#332b24" stroke="#b48b45" stroke-width="2"/>
+  <text x="225" y="980" text-anchor="middle" fill="#fff3d4" font-family="Arial, Helvetica, sans-serif" font-size="32" font-weight="700">UNKNOWN</text>
+  <text x="225" y="1020" text-anchor="middle" fill="#dfcfac" font-family="Arial, Helvetica, sans-serif" font-size="26">no retry</text>
+
+  <path d="M375 993 L442 993" fill="none" stroke="#88c9ff" stroke-width="4" marker-end="url(#arrow-blue)"/>
+  <text x="408" y="970" text-anchor="middle" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="20">later</text>
+
+  <rect x="445" y="934" width="300" height="118" rx="18" fill="#1b2b40" stroke="#5b9ed1" stroke-width="2"/>
+  <text x="595" y="978" text-anchor="middle" fill="#f5f8ff" font-family="Arial, Helvetica, sans-serif" font-size="27" font-weight="700">Signed result</text>
+  <text x="595" y="1018" text-anchor="middle" fill="#c1ccdc" font-family="Arial, Helvetica, sans-serif" font-size="25">from the company</text>
+
+  <path d="M745 993 L812 993" fill="none" stroke="#6eddb1" stroke-width="4" marker-end="url(#arrow)"/>
+  <circle r="8" fill="#6eddb1">
+    <animateMotion dur="7s" repeatCount="indefinite" path="M745 993 L812 993"/>
+  </circle>
+
+  <rect x="815" y="934" width="300" height="118" rx="18" fill="#14283a" stroke="#3b755f" stroke-width="2"/>
+  <text x="965" y="978" text-anchor="middle" fill="#f5f8ff" font-family="Arial, Helvetica, sans-serif" font-size="28" font-weight="700">PayRoute settles</text>
+  <text x="965" y="1018" text-anchor="middle" fill="#a9f0d1" font-family="Arial, Helvetica, sans-serif" font-size="24">after checking the signature</text>
+  <text x="600" y="1080" text-anchor="middle" fill="#99a9bd" font-family="Arial, Helvetica, sans-serif" font-size="22">The amount is illustrative; SimPSP is a local simulator, not a live payment company.</text>
+</svg>
