@@ -1,0 +1,234 @@
+PayRoute Phase 3 demo (host API port 8082)
+This demo leaves the PostgreSQL named volume intact.
+
+Step 1: Recreate the Compose stack, wait for health, reset the simulator, and set explicit deterministic config.
+ Container payroute-app Stopping 
+ Container payroute-app Stopped 
+ Container payroute-app Removing 
+ Container payroute-app Removed 
+ Container payroute-postgres Stopping 
+ Container payroute-simulator Stopping 
+ Container payroute-postgres Stopped 
+ Container payroute-postgres Removing 
+ Container payroute-postgres Removed 
+ Container payroute-simulator Stopped 
+ Container payroute-simulator Removing 
+ Container payroute-simulator Removed 
+ Network payroute_default Removing 
+ Network payroute_default Removed 
+ Image payroute-simulator Building 
+ Image payroute-payroute Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 1.09kB done
+#1 DONE 0.0s
+
+#2 [simulator internal] load build definition from Dockerfile
+#2 transferring dockerfile: 546B done
+#2 DONE 0.0s
+
+#3 [payroute internal] load build definition from Dockerfile
+#3 transferring dockerfile: 523B done
+#3 DONE 0.0s
+
+#4 [simulator internal] load metadata for docker.io/library/python:3.12.9-slim
+#4 DONE 0.0s
+
+#5 [simulator internal] load .dockerignore
+#5 transferring context: 2B done
+#5 DONE 0.0s
+
+#6 [simulator internal] load build context
+#6 transferring context: 64B done
+#6 DONE 0.0s
+
+#7 [simulator 1/6] FROM docker.io/library/python:3.12.9-slim@sha256:48a11b7ba705fd53bf15248d1f94d36c39549903c5d59edcfa2f3f84126e7b44
+#7 resolve docker.io/library/python:3.12.9-slim@sha256:48a11b7ba705fd53bf15248d1f94d36c39549903c5d59edcfa2f3f84126e7b44
+#7 resolve docker.io/library/python:3.12.9-slim@sha256:48a11b7ba705fd53bf15248d1f94d36c39549903c5d59edcfa2f3f84126e7b44 0.0s done
+#7 DONE 0.0s
+
+#8 [simulator 4/6] RUN pip install --no-cache-dir -r requirements.txt
+#8 CACHED
+
+#9 [simulator 3/6] COPY requirements.txt .
+#9 CACHED
+
+#10 [simulator 5/6] RUN addgroup --system simulator && adduser --system --ingroup simulator simulator
+#10 CACHED
+
+#11 [simulator 2/6] WORKDIR /app
+#11 CACHED
+
+#12 [simulator 6/6] COPY --chown=simulator:simulator app.py .
+#12 CACHED
+
+#13 [simulator] exporting to image
+#13 exporting layers 0.0s done
+#13 exporting manifest sha256:eaef5619429d335e053e91a6a981f72ea6be7a197c9b34146c2398b5bc179507 done
+#13 exporting config sha256:5fd6abb6cc18cd8d77f3adb540c10d834770caafe5a9648b930599f5b130bd99 done
+#13 exporting attestation manifest sha256:97b54bbbd0515a53658388df7299f4cfde4fd2a3dab301d8673fa3a91008f57c
+#13 exporting attestation manifest sha256:97b54bbbd0515a53658388df7299f4cfde4fd2a3dab301d8673fa3a91008f57c 0.0s done
+#13 exporting manifest list sha256:3f301b6da0c13d8cebbb675363f56c956f4d4786234fb5713c379fd3dec8bd1f 0.0s done
+#13 naming to docker.io/library/payroute-simulator:latest done
+#13 unpacking to docker.io/library/payroute-simulator:latest 0.0s done
+#13 DONE 0.1s
+
+#14 [payroute] resolve image config for docker-image://docker.io/docker/dockerfile:1
+#14 ...
+
+#15 [simulator] resolving provenance for metadata file
+#15 DONE 0.0s
+
+#14 [payroute] resolve image config for docker-image://docker.io/docker/dockerfile:1
+#14 DONE 1.6s
+
+#16 [payroute] docker-image://docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+#16 resolve docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183 0.0s done
+#16 CACHED
+
+#17 [payroute internal] load metadata for docker.io/library/eclipse-temurin:21-jre-alpine
+#17 DONE 1.0s
+
+#18 [payroute internal] load metadata for docker.io/library/maven:3.9.9-eclipse-temurin-21-alpine
+#18 DONE 1.0s
+
+#19 [payroute internal] load .dockerignore
+#19 transferring context: 2B done
+#19 DONE 0.0s
+
+#20 [payroute runtime 1/5] FROM docker.io/library/eclipse-temurin:21-jre-alpine@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70
+#20 resolve docker.io/library/eclipse-temurin:21-jre-alpine@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70 0.0s done
+#20 DONE 0.0s
+
+#21 [payroute build 1/6] FROM docker.io/library/maven:3.9.9-eclipse-temurin-21-alpine@sha256:5a8b906c4faa11d33f6c74758f67db8eac25441e14b0729f6d50ff78992be58a
+#21 resolve docker.io/library/maven:3.9.9-eclipse-temurin-21-alpine@sha256:5a8b906c4faa11d33f6c74758f67db8eac25441e14b0729f6d50ff78992be58a 0.0s done
+#21 DONE 0.0s
+
+#22 [payroute internal] load build context
+#22 transferring context: 9.32kB 0.0s done
+#22 DONE 0.0s
+
+#23 [payroute runtime 3/5] RUN addgroup -S payroute && adduser -S payroute -G payroute
+#23 CACHED
+
+#24 [payroute build 2/6] WORKDIR /app
+#24 CACHED
+
+#25 [payroute build 4/6] RUN mvn -B dependency:go-offline
+#25 CACHED
+
+#26 [payroute build 5/6] COPY src ./src
+#26 CACHED
+
+#27 [payroute build 6/6] RUN mvn -B -DskipTests package
+#27 CACHED
+
+#28 [payroute runtime 4/5] COPY --from=build /app/target/payroute-*.jar /app/app.jar
+#28 CACHED
+
+#29 [payroute build 3/6] COPY pom.xml .
+#29 CACHED
+
+#30 [payroute runtime 2/5] WORKDIR /app
+#30 CACHED
+
+#31 [payroute runtime 5/5] RUN chown payroute:payroute /app/app.jar
+#31 CACHED
+
+#32 [payroute] exporting to image
+#32 exporting layers done
+#32 exporting manifest sha256:d44eadbc4f4176153722925bef662a763c0fb4e37e428d0da1bc48b5f9496f7d done
+#32 exporting config sha256:e13f18c09730a686617b9a29d8a3db8187fe2e55702d6ea841ec9da182e38fa8 done
+#32 exporting attestation manifest sha256:e9b950bef551b1ff3f5d60e9b8732b07bcfb139acb4cd877bea18598272ec50a 0.0s done
+#32 exporting manifest list sha256:0514fcfdefa0b0ae82a2254b5592d47d44c97c9479bc4025b4716ff5483e5573 0.0s done
+#32 naming to docker.io/library/payroute-payroute:latest
+#32 naming to docker.io/library/payroute-payroute:latest done
+#32 unpacking to docker.io/library/payroute-payroute:latest 0.0s done
+#32 DONE 0.2s
+
+#33 [payroute] resolving provenance for metadata file
+#33 DONE 0.0s
+ Image payroute-simulator Built 
+ Image payroute-payroute Built 
+ Network payroute_default Creating 
+ Network payroute_default Created 
+ Container payroute-postgres Creating 
+ Container payroute-simulator Creating 
+ Container payroute-simulator Created 
+ Container payroute-postgres Created 
+ Container payroute-app Creating 
+ Container payroute-app Created 
+ Container payroute-postgres Starting 
+ Container payroute-simulator Starting 
+ Container payroute-simulator Started 
+ Container payroute-postgres Started 
+ Container payroute-postgres Waiting 
+ Container payroute-simulator Waiting 
+ Container payroute-postgres Healthy 
+ Container payroute-simulator Healthy 
+ Container payroute-app Starting 
+ Container payroute-app Started 
+PASS step 1: fresh Compose services are healthy; simulator was reset and configured explicitly
+
+Step 2: Create a payment, authorize it, and capture it with the deterministic simulator.
+Created intent 967b96b4-7bff-4760-8ca6-1900b4f26e9e for merchant 11111111-1111-1111-1111-111111111111.
+Intent 967b96b4-7bff-4760-8ca6-1900b4f26e9e: AUTHORISED -> CAPTURED
+PASS step 2: confirm and capture returned HTTP 200 with the expected states
+
+Step 3: Verify one capture ledger entry and its two correct postings.
+1|PSP_RECEIVABLE:simpsp:INR|1200|0
+2|MERCHANT_PAYABLE:11111111-1111-1111-1111-111111111111:INR|0|1200
+PASS step 3: exactly one capture entry has the expected debit and credit postings
+
+Step 4: Print trial balance and verify all current ledger entries balance.
+MERCHANT_PAYABLE:11111111-1111-1111-1111-111111111111:INR | debit=0 | credit=6000 | balance=6000
+PSP_RECEIVABLE:simpsp:INR | debit=6000 | credit=0 | balance=6000
+PASS step 4: all entries have complete sequential lines and equal debits/credits; global trial balance balances
+
+Step 5: Prove payroute_app is denied UPDATE, DELETE, and TRUNCATE.
+ERROR:  permission denied for table account
+ERROR:  permission denied for table ledger_entry
+ERROR:  permission denied for table posting
+PASS step 5: the restricted application role was denied all three mutation attempts
+
+Step 6: Verify owner triggers and distinguish native foreign-key TRUNCATE refusals.
+ERROR:  Table account is append-only; UPDATE is not permitted
+CONTEXT:  PL/pgSQL function fn_reject_ledger_append_only_mutation() line 3 at RAISE
+ERROR:  Table ledger_entry is append-only; DELETE is not permitted
+CONTEXT:  PL/pgSQL function fn_reject_ledger_append_only_mutation() line 3 at RAISE
+ERROR:  cannot truncate a table referenced in a foreign key constraint
+DETAIL:  Table "posting" references "account".
+HINT:  Truncate table "posting" at the same time, or use TRUNCATE ... CASCADE.
+ERROR:  cannot truncate a table referenced in a foreign key constraint
+DETAIL:  Table "posting" references "ledger_entry".
+HINT:  Truncate table "posting" at the same time, or use TRUNCATE ... CASCADE.
+ERROR:  Table posting is append-only; TRUNCATE is not permitted
+CONTEXT:  PL/pgSQL function fn_reject_ledger_append_only_mutation() line 3 at RAISE
+ERROR:  Table account is append-only; TRUNCATE is not permitted
+CONTEXT:  PL/pgSQL function fn_reject_ledger_append_only_mutation() line 3 at RAISE
+NOTICE:  truncate cascades to table "posting"
+ERROR:  Table account is append-only; TRUNCATE is not permitted
+CONTEXT:  PL/pgSQL function fn_reject_ledger_append_only_mutation() line 3 at RAISE
+PASS step 6: owner row/TRUNCATE triggers fired; account and ledger_entry single-table TRUNCATE were native FK refusals
+
+Step 7: Insert one unbalanced entry and prove PostgreSQL rejects it at COMMIT.
+BEGIN
+INSERT 0 1
+INSERT 0 1
+ERROR:  ledger entry e62cdfa3-c202-41e0-8cdf-c5cdca3aa8d8 violates balanced and complete postings: expected_lines=2, actual_lines=1, min_line=1, max_line=1, debit=100, credit=0
+CONTEXT:  PL/pgSQL function fn_assert_ledger_entry_balanced(uuid) line 33 at RAISE
+SQL statement "SELECT fn_assert_ledger_entry_balanced(NEW.id)"
+PL/pgSQL function fn_check_ledger_entry_balance_after_entry_insert() line 3 at PERFORM
+PASS step 7: the deferred ledger constraint rejected the unbalanced entry at COMMIT and rolled back the transaction
+
+Step 8: Force a successful PSP capture with a lost response and verify UNKNOWN/no ledger/held capture.
+Created intent a1ff783d-8f3f-4202-81b2-26fa81863ed3 for merchant 11111111-1111-1111-1111-111111111111.
+Intent a1ff783d-8f3f-4202-81b2-26fa81863ed3 is UNKNOWN with no ledger entry; simulator captures_held=1 -> 2.
+This is what the Phase 5 resolver will fix.
+PASS step 8: PSP held the capture, response was ambiguous, and PayRoute did not post the ledger entry
+
+Step 9: Run final ledger invariants and print the final trial balance.
+MERCHANT_PAYABLE:11111111-1111-1111-1111-111111111111:INR | debit=0 | credit=6000 | balance=6000
+PSP_RECEIVABLE:simpsp:INR | debit=6000 | credit=0 | balance=6000
+PASS step 9: final states, capture counts, ledger invariants, and trial balance all match
+
+All Phase 3 demo checks passed.

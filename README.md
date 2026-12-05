@@ -118,22 +118,6 @@ curl -i -X POST http://localhost:8080/v1/payment-intents/INTENT_ID/capture \
 | Already `CAPTURE_PENDING` | 409 | `capture_in_progress`; poll the payment intent. |
 | Other non-capturable state | 409 | `invalid_state`. |
 
-### Run a deterministic capture demo
-
-With the Compose stack running under the `dev` profile, run:
-
-```powershell
-$env:PAYROUTE_PORT = "8082" # Omit when the API is reachable on port 8080.
-.\scripts\demo.ps1
-```
-
-The script creates a fresh INR intent, temporarily forces simulator authorization
-and capture success, prints the API responses and final intent, then restores the
-simulator's previous configuration. It honors `PAYROUTE_PORT` and
-`SIMULATOR_PORT`; set `PAYROUTE_API_KEY` to use a different merchant key. The
-default key is the insecure development seed and must never be used outside a
-local development environment.
-
 ### 4. Simulator configuration reference
 
 `POST /sim/config` replaces the complete configuration. Probabilities must total `1.0` within `1e-9`; invalid configurations return 422. `GET /sim/config` returns the current values.
@@ -226,6 +210,37 @@ The separately invoked ledger performance experiment and its measured results
 are documented in [docs/performance-run.md](docs/performance-run.md).
 
 ---
+
+## Demo
+
+The Phase 3 demo recreates the Compose containers, preserves the PostgreSQL
+volume, resets and explicitly configures the simulator, then checks capture,
+ledger postings and balances, application/owner database protections, commit-
+time balance enforcement, and an ambiguous capture result.
+
+From Git Bash, WSL, or another Bash:
+
+```bash
+PAYROUTE_PORT=8082 ./scripts/demo-phase3.sh
+```
+
+From Windows PowerShell (requires Git for Windows Bash):
+
+```powershell
+$env:PAYROUTE_PORT = "8082" # Omit when the API is reachable on port 8080.
+.\scripts\demo.ps1
+```
+
+`demo.ps1` invokes `demo-phase3.sh`, so both entry points run the same checks.
+The demo prints `PASS step 1:` through `PASS step 9:` and ends with
+`All Phase 3 demo checks passed.` Any mismatch prints `FAIL` and exits
+non-zero. It uses the insecure dev seed unless `PAYROUTE_API_KEY` is set; never
+use the development key outside local development. Full instructions and a
+captured successful run are in [docs/demo-phase3.md](docs/demo-phase3.md) and
+[docs/demo-output-phase3.txt](docs/demo-output-phase3.txt).
+
+The separate 300,000-posting scale experiment and measured run are documented
+in [docs/performance-run.md](docs/performance-run.md).
 
 ## Security & Dev Credentials Warning
 
