@@ -217,6 +217,8 @@ The Phase 3 demo recreates the Compose containers, preserves the PostgreSQL
 volume, resets and explicitly configures the simulator, then checks capture,
 ledger postings and balances, application/owner database protections, commit-
 time balance enforcement, and an ambiguous capture result.
+The demo preserves the database volume unless you run `docker compose down -v`
+first to remove it and start with a fresh local database.
 
 From Git Bash, WSL, or another Bash:
 

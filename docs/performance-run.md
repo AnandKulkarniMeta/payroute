@@ -28,6 +28,11 @@ count and derived balance, counts triggers on `account`, `ledger_entry`, and
 - Ledger-entry detail query: planning **0.288 ms**, execution **48.399 ms**.
 - Harness result: **1 test passed, 0 failures, 0 errors, 0 skipped**.
 
+An earlier recorded run observed a 95,422 ms insert transaction, a 35.553 ms
+balance query, and a 25.662 ms detail query. Those figures are only a prior
+observation of run-to-run variation; they are not targets or acceptance
+thresholds. The measurements above are the latest recorded run.
+
 The complete EXPLAIN output printed by the successful test run is reproduced
 below verbatim.
 
