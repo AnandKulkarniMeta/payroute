@@ -4,8 +4,9 @@
 >
 > **Status:** This is the original target architecture and includes planned
 > components and flows that are not implemented. For the shipped Phase 1–4
-> MVP, current APIs, state transitions, and limitations, use the repository
-> [README](../README.md) and [design decisions](./design-decisions.md).
+> MVP, current APIs, state transitions, and limitations, see the visitor
+> [README](../README.md), the [technical README](./technical-readme.md), and
+> [design decisions](./design-decisions.md).
 
 ---
 

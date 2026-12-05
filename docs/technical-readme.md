@@ -1,5 +1,7 @@
 # PayRoute MVP
 
+> Run the commands in this guide from the repository root unless noted.
+
 PayRoute is a payment-orchestration teaching project. It accepts a merchant
 payment request, records each operation before contacting a provider, and
 avoids retrying an ambiguous request where doing so could charge a customer
@@ -170,7 +172,7 @@ implemented.
 Prerequisites: JDK 21, Docker with Compose, and Git. Python 3 is needed to run
 the simulator test suite and demo helpers.
 
-1. Copy the local development settings:
+1. Copy the local development settings from [`.env.example`](../.env.example):
 
    ```powershell
    Copy-Item .env.example .env
@@ -283,7 +285,7 @@ Webhook config in the simulator also includes `enabled`, `delivery_mode`
 duplicate/drop probabilities, retry count, and retry backoff. The secret
 configured in the simulator must match `SIM_WEBHOOK_SECRET`; do not commit a
 real secret. See the simulator config section in
-[docs/demo-phase4.md](docs/demo-phase4.md) for a complete request shape.
+[demo-phase4.md](demo-phase4.md) for a complete request shape.
 
 ## Demos
 
@@ -293,6 +295,10 @@ demo exercises signed webhook recovery, duplicates, late informational
 events, dropped deliveries, rejected signatures, mismatch visibility, and
 ledger invariants. Each script checks its own results and exits non-zero on
 failure.
+
+Scripts: [Phase 3 Bash](../scripts/demo-phase3.sh),
+[Phase 4 Bash](../scripts/demo-phase4.sh), [Phase 3 PowerShell](../scripts/demo.ps1),
+and [Phase 4 PowerShell](../scripts/demo-phase4.ps1).
 
 Git Bash or WSL:
 
@@ -312,9 +318,9 @@ $env:PAYROUTE_PORT = '8090'
 Both demos preserve the named PostgreSQL volume unless you remove it first.
 The Phase 4 script temporarily enables test-only simulator controls and
 recreates the simulator with those controls disabled on exit. The successful
-Phase 4 run is recorded in [docs/demo-output-phase4.txt](docs/demo-output-phase4.txt);
-step-by-step details are in [docs/demo-phase4.md](docs/demo-phase4.md). The
-Phase 3 walkthrough is in [docs/demo-phase3.md](docs/demo-phase3.md).
+Phase 4 run is recorded in [demo-output-phase4.txt](demo-output-phase4.txt);
+step-by-step details are in [demo-phase4.md](demo-phase4.md). The
+Phase 3 walkthrough is in [demo-phase3.md](demo-phase3.md).
 
 ## Tests and checks
 
@@ -344,7 +350,7 @@ Run the repository credential scan from Git Bash:
 ```
 
 It checks exact local-development placeholders against
-[docs/secret-scan-allowlist.txt](docs/secret-scan-allowlist.txt), verifies
+[secret-scan-allowlist.txt](secret-scan-allowlist.txt), verifies
 their permitted locations, and rejects other credential literals.
 
 ## OpenAPI
@@ -357,7 +363,7 @@ $apiUrl = "http://localhost:$env:PAYROUTE_PORT"
 curl.exe --fail "$apiUrl/v3/api-docs" --output docs/openapi.json
 ```
 
-The committed export is [docs/openapi.json](docs/openapi.json). Swagger UI is
+The committed export is [openapi.json](openapi.json). Swagger UI is
 available at `/swagger-ui.html`.
 
 ## Design decisions
@@ -368,7 +374,7 @@ conditional updates to prevent duplicate work. Only verified webhooks are
 stored; event, state, transition, and capture-ledger effects commit together.
 Money is stored in integer minor units, and the ledger is append-only.
 
-See [docs/design-decisions.md](docs/design-decisions.md) for alternatives,
+See [design-decisions.md](design-decisions.md) for alternatives,
 trade-offs, operational consequences, and requirements for deferred features.
 
 ## Limitations
@@ -401,4 +407,4 @@ trade-offs, operational consequences, and requirements for deferred features.
 These are future requirements, not implemented features. Refunds and dead-letter
 handling also require explicit domain, ledger, retry, and operational designs;
 see the deferred-work section in
-[docs/design-decisions.md](docs/design-decisions.md).
+[design-decisions.md](design-decisions.md).
