@@ -83,9 +83,8 @@ public class WebhookDecisionEngine {
                                 : PaymentTransitionConstants.CAUSE_WEBHOOK_AUTHORIZATION_APPROVED
                 );
             }
-            case "SUCCEEDED" -> attempt.intentState() == PaymentState.AUTHORISED
-                    ? Decision.forAttempt("ALREADY_APPLIED", "Authorization was already approved", attempt)
-                    : Decision.forAttempt("CONFLICT", "Successful authorization has an unexpected intent state", attempt);
+            case "SUCCEEDED" ->
+                    Decision.forAttempt("ALREADY_APPLIED", "Authorization was already approved", attempt);
             case "DECLINED", "REJECTED" ->
                     Decision.forAttempt("CONFLICT", "Positive event contradicts the attempt state", attempt);
             default -> Decision.forAttempt("CONFLICT", "Positive event contradicts the attempt state", attempt);
@@ -112,9 +111,8 @@ public class WebhookDecisionEngine {
                                 : PaymentTransitionConstants.CAUSE_WEBHOOK_AUTHORIZATION_DECLINED
                 );
             }
-            case "DECLINED" -> attempt.intentState() == PaymentState.FAILED
-                    ? Decision.forAttempt("ALREADY_APPLIED", "Authorization was already declined", attempt)
-                    : Decision.forAttempt("CONFLICT", "Declined authorization has an unexpected intent state", attempt);
+            case "DECLINED" ->
+                    Decision.forAttempt("ALREADY_APPLIED", "Authorization was already declined", attempt);
             default -> Decision.forAttempt("CONFLICT", "Negative event contradicts the attempt state", attempt);
         };
     }
@@ -139,9 +137,8 @@ public class WebhookDecisionEngine {
                                 : PaymentTransitionConstants.CAUSE_WEBHOOK_CAPTURE_SUCCEEDED
                 );
             }
-            case "SUCCEEDED", "CAPTURED" -> attempt.intentState() == PaymentState.CAPTURED
-                    ? Decision.forAttempt("ALREADY_APPLIED", "Capture was already completed", attempt)
-                    : Decision.forAttempt("CONFLICT", "Successful capture has an unexpected intent state", attempt);
+            case "SUCCEEDED", "CAPTURED" ->
+                    Decision.forAttempt("ALREADY_APPLIED", "Capture was already completed", attempt);
             case "DECLINED", "REJECTED" ->
                     Decision.forAttempt("CONFLICT", "Positive event contradicts the attempt state", attempt);
             default -> Decision.forAttempt("CONFLICT", "Positive event contradicts the attempt state", attempt);
@@ -166,9 +163,8 @@ public class WebhookDecisionEngine {
                         PaymentTransitionConstants.CAUSE_CAPTURE_FAILED
                 );
             }
-            case "DECLINED" -> attempt.intentState() == PaymentState.AUTHORISED
-                    ? Decision.forAttempt("ALREADY_APPLIED", "Capture was already declined", attempt)
-                    : Decision.forAttempt("CONFLICT", "Declined capture has an unexpected intent state", attempt);
+            case "DECLINED" ->
+                    Decision.forAttempt("ALREADY_APPLIED", "Capture was already declined", attempt);
             default -> Decision.forAttempt("CONFLICT", "Negative event contradicts the attempt state", attempt);
         };
     }

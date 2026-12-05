@@ -76,6 +76,18 @@ class WebhookDecisionEngineTest {
                 .isEqualTo("IGNORED_INFORMATIONAL");
     }
 
+    @Test
+    void successfulAuthorizationEventRemainsAlreadyAppliedAfterCapture() {
+        WebhookDecisionEngine.AttemptSnapshot authorized = new WebhookDecisionEngine.AttemptSnapshot(
+                "simpsp", "simpsp", "AUTH", "SUCCEEDED", "auth-1", "INR",
+                1500, INTENT_ID, PaymentState.CAPTURED, null,
+                ATTEMPT_ID, MERCHANT_ID, 4
+        );
+
+        assertThat(decisionEngine.decide(event("authorization.approved"), authorized).outcome())
+                .isEqualTo("ALREADY_APPLIED");
+    }
+
     private String expectedOutcome(
             String eventType,
             String operation,
@@ -91,13 +103,6 @@ class WebhookDecisionEngineTest {
         }
 
         boolean positive = eventType.endsWith(".approved") || eventType.endsWith(".captured");
-        PaymentState target = switch (eventType) {
-            case "authorization.approved" -> PaymentState.AUTHORISED;
-            case "authorization.declined" -> PaymentState.FAILED;
-            case "capture.captured" -> PaymentState.CAPTURED;
-            case "capture.declined" -> PaymentState.AUTHORISED;
-            default -> throw new IllegalArgumentException(eventType);
-        };
         boolean activeAttempt = "PENDING".equals(attemptState) || "UNKNOWN".equals(attemptState);
         boolean activeIntent = auth
                 ? intentState == PaymentState.AUTH_PENDING || intentState == PaymentState.UNKNOWN
@@ -110,7 +115,7 @@ class WebhookDecisionEngineTest {
                 ? ("SUCCEEDED".equals(attemptState)
                     || (!auth && "CAPTURED".equals(attemptState)))
                 : "DECLINED".equals(attemptState);
-        return alreadyApplied && intentState == target ? "ALREADY_APPLIED" : "CONFLICT";
+        return alreadyApplied ? "ALREADY_APPLIED" : "CONFLICT";
     }
 
     private WebhookEventPayload event(String type) {
