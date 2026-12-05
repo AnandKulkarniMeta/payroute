@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Date;
 import java.util.UUID;
@@ -23,16 +24,19 @@ public class JwtService {
 
     private final SecretKey signingKey;
     private final String issuer;
+    private final Clock clock;
 
     public JwtService(
             @Value("${payroute.security.jwt.secret}") String secret,
-            @Value("${payroute.security.jwt.issuer}") String issuer) {
+            @Value("${payroute.security.jwt.issuer}") String issuer,
+            Clock clock) {
         byte[] keyBytes = secret.getBytes(StandardCharsets.UTF_8);
         if (keyBytes.length < 32) {
             throw new IllegalArgumentException("payroute.security.jwt.secret must be at least 32 bytes for HS256");
         }
         this.signingKey = Keys.hmacShaKeyFor(keyBytes);
         this.issuer = issuer;
+        this.clock = clock;
     }
 
     public ParsedJwt parseAndVerify(String token) throws JwtException {
@@ -76,7 +80,7 @@ public class JwtService {
                 .subject(subject)
                 .issuer(issuer)
                 .claim("role", role.name())
-                .issuedAt(Date.from(Instant.now()))
+                .issuedAt(Date.from(clock.instant()))
                 .expiration(Date.from(expiresAt));
         if (merchantId != null) {
             builder.claim("merchantId", merchantId.toString());

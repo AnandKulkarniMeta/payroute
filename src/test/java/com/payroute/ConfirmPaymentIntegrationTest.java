@@ -2,7 +2,9 @@ package com.payroute;
 
 import com.payroute.api.security.Role;
 import com.payroute.intent.CaptureFlowHooks;
+import com.payroute.intent.CapturePaymentService;
 import com.payroute.intent.ConfirmFlowHooks;
+import com.payroute.intent.ConfirmPaymentService;
 import com.payroute.intent.IntentModels.PaymentIntentView;
 import com.payroute.intent.MerchantStatus;
 import com.payroute.intent.PaymentAttemptEntity;
@@ -11,6 +13,12 @@ import com.payroute.intent.PaymentState;
 import com.payroute.psp.AuthRequest;
 import com.payroute.psp.PspResult;
 import com.payroute.psp.SimPspAdapter;
+import com.payroute.webhook.WebhookProperties;
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import org.slf4j.LoggerFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -33,8 +41,12 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.images.builder.ImageFromDockerfile;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.HexFormat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -46,6 +58,10 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -57,6 +73,8 @@ class ConfirmPaymentIntegrationTest extends AbstractPostgresIntegrationTest {
 
     private static final AtomicBoolean THROW_AFTER_ATTEMPT = new AtomicBoolean();
     private static final AtomicBoolean THROW_AFTER_CAPTURE_ATTEMPT = new AtomicBoolean();
+    private static final AtomicReference<SettlementGate> CONFIRM_SETTLEMENT_GATE = new AtomicReference<>();
+    private static final AtomicReference<SettlementGate> CAPTURE_SETTLEMENT_GATE = new AtomicReference<>();
     private static final GenericContainer<?> SIMULATOR = new GenericContainer<>(
             new ImageFromDockerfile().withFileFromPath(".", Path.of("simulator"))
     )
@@ -105,6 +123,12 @@ class ConfirmPaymentIntegrationTest extends AbstractPostgresIntegrationTest {
     @Autowired
     private SimPspAdapter simPspAdapter;
 
+    @Autowired
+    private WebhookProperties webhookProperties;
+
+    @Autowired
+    private Clock clock;
+
     @DynamicPropertySource
     static void simulatorProperties(DynamicPropertyRegistry registry) {
         registry.add("psp.simpsp.base-url",
@@ -115,6 +139,8 @@ class ConfirmPaymentIntegrationTest extends AbstractPostgresIntegrationTest {
     void resetSimulator() {
         THROW_AFTER_ATTEMPT.set(false);
         THROW_AFTER_CAPTURE_ATTEMPT.set(false);
+        CONFIRM_SETTLEMENT_GATE.set(null);
+        CAPTURE_SETTLEMENT_GATE.set(null);
         simulatorPost("/sim/reset", null);
         simulatorConfig("approve", 0);
     }
@@ -137,6 +163,121 @@ class ConfirmPaymentIntegrationTest extends AbstractPostgresIntegrationTest {
         assertThat(view.transitions()).extracting(transition -> transition.fromState() + "->" + transition.toState())
                 .contains("CREATED->ROUTED", "ROUTED->AUTH_PENDING", "AUTH_PENDING->AUTHORISED");
         assertThat(authorisationsHeld()).isEqualTo(1);
+    }
+
+    @Test
+    void authorizationWebhookWinsRaceWithConfirmSettlement() throws Exception {
+        Fixture fixture = fixture(true);
+        SettlementGate gate = new SettlementGate();
+        CONFIRM_SETTLEMENT_GATE.set(gate);
+        Logger logger = (Logger) LoggerFactory.getLogger(ConfirmPaymentService.class);
+        ListAppender<ILoggingEvent> appender = attachAppender(logger);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+
+        try {
+            Future<ResponseEntity<Map>> confirmation = executor.submit(() -> confirm(fixture));
+            assertThat(gate.entered.await(10, TimeUnit.SECONDS)).isTrue();
+
+            PaymentAttemptEntity attempt = attempts(fixture.intentId()).getFirst();
+            ResponseEntity<Map> webhook = deliverWebhook(
+                    "authorization.approved",
+                    attempt.getPspIdempotencyKey(),
+                    fixture.intentId().toString(),
+                    "race-auth-" + fixture.intentId(),
+                    null,
+                    null,
+                    "evt-race-auth-" + fixture.intentId()
+            );
+            assertThat(webhook.getStatusCode().value()).isEqualTo(200);
+            assertThat(webhook.getBody().get("outcome")).isEqualTo("APPLIED");
+
+            gate.release.countDown();
+            ResponseEntity<Map> flowResponse = confirmation.get(20, TimeUnit.SECONDS);
+            assertThat(flowResponse.getStatusCode().value()).isEqualTo(200);
+            assertThat(flowResponse.getBody().get("state")).isEqualTo("AUTHORISED");
+            assertThat(attempts(fixture.intentId())).singleElement().satisfies(updated -> {
+                assertThat(updated.getState()).isEqualTo("SUCCEEDED");
+                assertThat(updated.getPspRef()).isEqualTo("race-auth-" + fixture.intentId());
+            });
+            assertThat(jdbcTemplate.queryForObject(
+                    "SELECT actor FROM state_transition WHERE intent_id = ? AND to_state = 'AUTHORISED'",
+                    String.class,
+                    fixture.intentId()
+            )).isEqualTo("webhook");
+            assertThat(appender.list).anySatisfy(event -> {
+                assertThat(event.getLevel()).isEqualTo(Level.INFO);
+                assertThat(event.getFormattedMessage()).contains("Confirm settlement lost race to matching state");
+            });
+            assertThat(appender.list).noneSatisfy(event -> assertThat(event.getFormattedMessage())
+                    .contains("Confirm result was not committed"));
+        } finally {
+            gate.release.countDown();
+            CONFIRM_SETTLEMENT_GATE.set(null);
+            executor.shutdownNow();
+            logger.detachAppender(appender);
+            appender.stop();
+        }
+    }
+
+    @Test
+    void captureWebhookWinsRaceAndPostsLedgerOnlyOnce() throws Exception {
+        Fixture fixture = fixture(true);
+        assertThat(confirm(fixture).getStatusCode().value()).isEqualTo(200);
+        captureSimulatorConfig("capture_success", 0);
+
+        SettlementGate gate = new SettlementGate();
+        CAPTURE_SETTLEMENT_GATE.set(gate);
+        Logger logger = (Logger) LoggerFactory.getLogger(CapturePaymentService.class);
+        ListAppender<ILoggingEvent> appender = attachAppender(logger);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+
+        try {
+            Future<ResponseEntity<Map>> captureResponse = executor.submit(() -> capture(fixture));
+            assertThat(gate.entered.await(10, TimeUnit.SECONDS)).isTrue();
+
+            List<PaymentAttemptEntity> recordedAttempts = attempts(fixture.intentId());
+            PaymentAttemptEntity authorization = recordedAttempts.get(0);
+            PaymentAttemptEntity capture = recordedAttempts.get(1);
+            ResponseEntity<Map> webhook = deliverWebhook(
+                    "capture.captured",
+                    capture.getPspIdempotencyKey(),
+                    fixture.intentId().toString(),
+                    authorization.getPspRef(),
+                    "race-capture-" + fixture.intentId(),
+                    null,
+                    "evt-race-capture-" + fixture.intentId()
+            );
+            assertThat(webhook.getStatusCode().value()).isEqualTo(200);
+            assertThat(webhook.getBody().get("outcome")).isEqualTo("APPLIED");
+
+            gate.release.countDown();
+            ResponseEntity<Map> flowResponse = captureResponse.get(20, TimeUnit.SECONDS);
+            assertThat(flowResponse.getStatusCode().value()).isEqualTo(200);
+            assertThat(flowResponse.getBody().get("state")).isEqualTo("CAPTURED");
+            assertThat(attempts(fixture.intentId())).hasSize(2);
+            assertThat(jdbcTemplate.queryForObject(
+                    "SELECT count(*) FROM ledger_entry WHERE intent_id = ? AND entry_type = 'CAPTURE'",
+                    Long.class,
+                    fixture.intentId()
+            )).isEqualTo(1L);
+            assertThat(jdbcTemplate.queryForObject(
+                    "SELECT actor FROM state_transition WHERE intent_id = ? AND to_state = 'CAPTURED'",
+                    String.class,
+                    fixture.intentId()
+            )).isEqualTo("webhook");
+            assertThat(appender.list).anySatisfy(event -> {
+                assertThat(event.getLevel()).isEqualTo(Level.INFO);
+                assertThat(event.getFormattedMessage()).contains("Capture settlement lost race to matching state");
+            });
+            assertThat(appender.list).noneSatisfy(event -> assertThat(event.getFormattedMessage())
+                    .contains("Capture result was not committed"));
+        } finally {
+            gate.release.countDown();
+            CAPTURE_SETTLEMENT_GATE.set(null);
+            executor.shutdownNow();
+            logger.detachAppender(appender);
+            appender.stop();
+        }
     }
 
     @Test
@@ -684,6 +825,74 @@ class ConfirmPaymentIntegrationTest extends AbstractPostgresIntegrationTest {
         );
     }
 
+    private ResponseEntity<Map> deliverWebhook(
+            String type,
+            String idempotencyKey,
+            String reference,
+            String authorizationId,
+            String captureId,
+            String declineCode,
+            String eventId
+    ) throws Exception {
+        String captureJson = captureId == null ? "null" : "\"" + captureId + "\"";
+        String declineJson = declineCode == null ? "null" : "\"" + declineCode + "\"";
+        byte[] body = """
+                {"event_id":"%s","type":"%s","created_at":"%s","data":{"idempotency_key":"%s","reference":"%s","authorization_id":"%s","capture_id":%s,"amount_minor":1200,"currency":"INR","decline_code":%s}}
+                """.formatted(
+                eventId,
+                type,
+                clock.instant(),
+                idempotencyKey,
+                reference,
+                authorizationId,
+                captureJson,
+                declineJson
+        ).trim().getBytes(StandardCharsets.UTF_8);
+        long timestamp = clock.instant().getEpochSecond();
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(
+                webhookProperties.getSecrets().get(0).getBytes(StandardCharsets.UTF_8),
+                "HmacSHA256"
+        ));
+        mac.update(Long.toString(timestamp).getBytes(StandardCharsets.US_ASCII));
+        mac.update((byte) '.');
+        mac.update(body);
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.set("X-Sim-Signature",
+                "t=" + timestamp + ",v1=" + HexFormat.of().formatHex(mac.doFinal()));
+        return rest.exchange(
+                "/v1/webhooks/simpsp",
+                HttpMethod.POST,
+                new HttpEntity<>(body, headers),
+                Map.class
+        );
+    }
+
+    private ListAppender<ILoggingEvent> attachAppender(Logger logger) {
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        return appender;
+    }
+
+    private static void waitAtSettlementGate(AtomicReference<SettlementGate> gateReference) {
+        SettlementGate gate = gateReference.get();
+        if (gate == null) {
+            return;
+        }
+        gate.entered.countDown();
+        try {
+            if (!gate.release.await(20, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("Settlement test gate timed out");
+            }
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Settlement test gate was interrupted", exception);
+        }
+    }
+
     private PaymentIntentView getIntent(Fixture fixture) {
         HttpHeaders headers = new HttpHeaders();
         headers.set("X-API-Key", fixture.apiKey());
@@ -787,14 +996,27 @@ class ConfirmPaymentIntegrationTest extends AbstractPostgresIntegrationTest {
     record Fixture(String apiKey, UUID merchantId, UUID intentId) {
     }
 
+    private static final class SettlementGate {
+        private final CountDownLatch entered = new CountDownLatch(1);
+        private final CountDownLatch release = new CountDownLatch(1);
+    }
+
     @TestConfiguration(proxyBeanMethods = false)
     static class HooksConfiguration {
         @Bean
         @Primary
         ConfirmFlowHooks crashingHook() {
-            return (intentId, attemptId) -> {
-                if (THROW_AFTER_ATTEMPT.get()) {
-                    throw new IllegalStateException("simulated crash after attempt recording");
+            return new ConfirmFlowHooks() {
+                @Override
+                public void afterAttemptRecorded(UUID intentId, UUID attemptId) {
+                    if (THROW_AFTER_ATTEMPT.get()) {
+                        throw new IllegalStateException("simulated crash after attempt recording");
+                    }
+                }
+
+                @Override
+                public void beforeSettlement() {
+                    waitAtSettlementGate(CONFIRM_SETTLEMENT_GATE);
                 }
             };
         }
@@ -802,9 +1024,17 @@ class ConfirmPaymentIntegrationTest extends AbstractPostgresIntegrationTest {
         @Bean
         @Primary
         CaptureFlowHooks crashingCaptureHook() {
-            return (intentId, attemptId) -> {
-                if (THROW_AFTER_CAPTURE_ATTEMPT.get()) {
-                    throw new IllegalStateException("simulated crash after capture attempt recording");
+            return new CaptureFlowHooks() {
+                @Override
+                public void afterAttemptRecorded(UUID intentId, UUID attemptId) {
+                    if (THROW_AFTER_CAPTURE_ATTEMPT.get()) {
+                        throw new IllegalStateException("simulated crash after capture attempt recording");
+                    }
+                }
+
+                @Override
+                public void beforeSettlement() {
+                    waitAtSettlementGate(CAPTURE_SETTLEMENT_GATE);
                 }
             };
         }

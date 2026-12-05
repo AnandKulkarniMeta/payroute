@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.net.URI;
-import java.time.Instant;
+import java.time.Clock;
 
 /**
  * Shared RFC 9457 application/problem+json writer for both MVC advice and security filters.
@@ -21,9 +21,11 @@ import java.time.Instant;
 public class ProblemResponseWriter {
 
     private final ObjectMapper objectMapper;
+    private final Clock clock;
 
-    public ProblemResponseWriter(ObjectMapper objectMapper) {
+    public ProblemResponseWriter(ObjectMapper objectMapper, Clock clock) {
         this.objectMapper = objectMapper;
+        this.clock = clock;
     }
 
     public ProblemDetail build(HttpStatus status, String errorCode, String detail, HttpServletRequest request) {
@@ -34,7 +36,7 @@ public class ProblemResponseWriter {
             problem.setInstance(URI.create(request.getRequestURI()));
         }
         problem.setProperty("errorCode", errorCode);
-        problem.setProperty("timestamp", Instant.now().toString());
+        problem.setProperty("timestamp", clock.instant().toString());
         String correlationId = MDC.get(CorrelationIdFilter.MDC_KEY);
         if (correlationId != null) {
             problem.setProperty("correlationId", correlationId);

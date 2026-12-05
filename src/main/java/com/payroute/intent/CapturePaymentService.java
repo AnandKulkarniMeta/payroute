@@ -21,6 +21,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -29,7 +30,6 @@ import java.util.UUID;
 public class CapturePaymentService {
 
     private static final Logger log = LoggerFactory.getLogger(CapturePaymentService.class);
-    private static final String ACTOR = "capture-flow";
 
     private final PaymentIntentRepository intentRepository;
     private final PaymentAttemptRepository attemptRepository;
@@ -40,6 +40,7 @@ public class CapturePaymentService {
     private final JdbcTemplate jdbcTemplate;
     private final LedgerService ledgerService;
     private final TransactionTemplate transactionTemplate;
+    private final Clock clock;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -53,7 +54,8 @@ public class CapturePaymentService {
             CaptureFlowHooks hooks,
             JdbcTemplate jdbcTemplate,
             LedgerService ledgerService,
-            PlatformTransactionManager transactionManager
+            PlatformTransactionManager transactionManager,
+            Clock clock
     ) {
         this.intentRepository = intentRepository;
         this.attemptRepository = attemptRepository;
@@ -64,6 +66,7 @@ public class CapturePaymentService {
         this.jdbcTemplate = jdbcTemplate;
         this.ledgerService = ledgerService;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.clock = clock;
     }
 
     public CaptureIntentResult capture(UUID intentId, UUID merchantId) {
@@ -80,6 +83,7 @@ public class CapturePaymentService {
         log.info("PSP capture result classified intentId={} attemptId={} outcome={}",
                 capture.intentId(), capture.attemptId(), result.getClass().getSimpleName());
 
+        hooks.beforeSettlement();
         return transactionTemplate.execute(status -> complete(capture, result));
     }
 
@@ -121,7 +125,7 @@ public class CapturePaymentService {
                 intent.getAmountMinor(),
                 idempotencyKey
         );
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         long expectedVersion = intent.getVersion() + 1;
         int updated = jdbcTemplate.update(
                 """
@@ -155,8 +159,8 @@ public class CapturePaymentService {
                 intentId,
                 PaymentState.AUTHORISED,
                 PaymentState.CAPTURE_PENDING,
-                "capture_started",
-                ACTOR,
+                PaymentTransitionConstants.CAUSE_CAPTURE_STARTED,
+                PaymentTransitionConstants.ACTOR_CAPTURE_FLOW,
                 now
         ));
         log.info("Capture attempt recorded intentId={} attemptId={} attemptNo={} requestHash={}",
@@ -179,9 +183,9 @@ public class CapturePaymentService {
                 PaymentState.CAPTURE_PENDING,
                 completion.intentState(),
                 completion.transitionCause(),
-                ACTOR
+                PaymentTransitionConstants.ACTOR_CAPTURE_FLOW
         );
-        Instant finishedAt = Instant.now();
+        Instant finishedAt = clock.instant();
         int updated = jdbcTemplate.update(
                 """
                 UPDATE payment_intent
@@ -196,9 +200,16 @@ public class CapturePaymentService {
                 capture.expectedVersion()
         );
         if (updated == 0) {
+            entityManager.clear();
+            PaymentIntentEntity current = loadIntent(capture.intentId(), capture.merchantId());
+            if (current.getState() == completion.intentState()) {
+                log.info("Capture settlement lost race to matching state intentId={} attemptId={} state={}",
+                        capture.intentId(), capture.attemptId(), current.getState());
+                return response(current);
+            }
             log.error("Capture result was not committed because intent changed intentId={} attemptId={}",
                     capture.intentId(), capture.attemptId());
-            return currentResponse(loadIntent(capture.intentId(), capture.merchantId()));
+            return currentResponse(current);
         }
 
         int attemptUpdated = jdbcTemplate.update(
@@ -224,7 +235,7 @@ public class CapturePaymentService {
                 PaymentState.CAPTURE_PENDING,
                 completion.intentState(),
                 completion.transitionCause(),
-                ACTOR,
+                PaymentTransitionConstants.ACTOR_CAPTURE_FLOW,
                 finishedAt
         ));
 
@@ -235,7 +246,7 @@ public class CapturePaymentService {
                     LedgerEntryType.CAPTURE,
                     capture.currency(),
                     null,
-                    "capture_succeeded",
+                    PaymentTransitionConstants.CAUSE_CAPTURE_SUCCEEDED,
                     null,
                     List.of(
                             new PostEntryCommand.Line(
@@ -308,7 +319,7 @@ public class CapturePaymentService {
                     captured.pspCaptureRef(),
                     null,
                     "captured",
-                    "capture_succeeded",
+                    PaymentTransitionConstants.CAUSE_CAPTURE_SUCCEEDED,
                     attemptId
             );
         }
@@ -319,7 +330,7 @@ public class CapturePaymentService {
                     null,
                     declined.code(),
                     "declined",
-                    "capture_failed",
+                    PaymentTransitionConstants.CAUSE_CAPTURE_FAILED,
                     null
             );
         }
@@ -330,7 +341,7 @@ public class CapturePaymentService {
                     null,
                     rejected.reason(),
                     "rejected_before_send",
-                    "capture_not_sent",
+                    PaymentTransitionConstants.CAUSE_CAPTURE_NOT_SENT,
                     null
             );
         }
@@ -341,7 +352,7 @@ public class CapturePaymentService {
                 null,
                 unknown.reason(),
                 "unknown",
-                "capture_unknown",
+                PaymentTransitionConstants.CAUSE_CAPTURE_UNKNOWN,
                 null
         );
     }

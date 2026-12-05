@@ -18,8 +18,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.time.Instant;
 import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -28,7 +29,6 @@ import java.util.UUID;
 public class ConfirmPaymentService {
 
     private static final Logger log = LoggerFactory.getLogger(ConfirmPaymentService.class);
-    private static final String ACTOR = "confirm-flow";
 
     private final PaymentIntentRepository intentRepository;
     private final PaymentAttemptRepository attemptRepository;
@@ -39,6 +39,7 @@ public class ConfirmPaymentService {
     private final ConfirmFlowHooks hooks;
     private final JdbcTemplate jdbcTemplate;
     private final TransactionTemplate transactionTemplate;
+    private final Clock clock;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -51,7 +52,8 @@ public class ConfirmPaymentService {
                                 PaymentStateMachine stateMachine,
                                 ConfirmFlowHooks hooks,
                                 JdbcTemplate jdbcTemplate,
-                                PlatformTransactionManager transactionManager) {
+                                PlatformTransactionManager transactionManager,
+                                Clock clock) {
         this.intentRepository = intentRepository;
         this.attemptRepository = attemptRepository;
         this.transitionRepository = transitionRepository;
@@ -61,6 +63,7 @@ public class ConfirmPaymentService {
         this.hooks = hooks;
         this.jdbcTemplate = jdbcTemplate;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.clock = clock;
     }
 
     public ConfirmIntentResult confirm(UUID intentId, UUID merchantId) {
@@ -77,6 +80,7 @@ public class ConfirmPaymentService {
         log.info("PSP result classified intentId={} attemptId={} outcome={}",
                 attempt.intentId(), attempt.attemptId(), result.getClass().getSimpleName());
 
+        hooks.beforeSettlement();
         return transactionTemplate.execute(status -> complete(attempt, result));
     }
 
@@ -91,20 +95,20 @@ public class ConfirmPaymentService {
         Optional<String> selectedPsp = router.route(intent);
         if (selectedPsp.isEmpty()) {
             log.info("No route matched intentId={}", intentId);
-            return PrepareDecision.response(failNoRoute(intent, "no_route"));
+            return PrepareDecision.response(failNoRoute(intent, PaymentTransitionConstants.CAUSE_NO_ROUTE));
         }
 
         String psp = selectedPsp.get();
         Optional<PspAdapter> adapter = adapterRegistry.find(psp);
         if (adapter.isEmpty()) {
             log.error("Routing rule selected an unregistered PSP intentId={} psp={}", intentId, psp);
-            return PrepareDecision.response(failNoRoute(intent, "no_route"));
+            return PrepareDecision.response(failNoRoute(intent, PaymentTransitionConstants.CAUSE_NO_ROUTE));
         }
 
         stateMachine.assertTransition(PaymentState.CREATED, PaymentState.ROUTED);
         stateMachine.assertTransition(PaymentState.ROUTED, PaymentState.AUTH_PENDING);
 
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         UUID attemptId = UUID.randomUUID();
         int attemptNo = 1;
         String idempotencyKey = "payroute-" + intentId + "-auth-" + attemptNo;
@@ -140,11 +144,15 @@ public class ConfirmPaymentService {
 
         transitionRepository.saveAndFlush(new StateTransitionEntity(
                 UUID.randomUUID(), intentId, PaymentState.CREATED, PaymentState.ROUTED,
-                "route_selected:" + psp, ACTOR, now
+                PaymentTransitionConstants.CAUSE_ROUTE_SELECTED_PREFIX + psp,
+                PaymentTransitionConstants.ACTOR_CONFIRM_FLOW,
+                now
         ));
         transitionRepository.saveAndFlush(new StateTransitionEntity(
                 UUID.randomUUID(), intentId, PaymentState.ROUTED, PaymentState.AUTH_PENDING,
-                "authorization_started", ACTOR, now
+                PaymentTransitionConstants.CAUSE_AUTHORIZATION_STARTED,
+                PaymentTransitionConstants.ACTOR_CONFIRM_FLOW,
+                now
         ));
 
         log.info("Routed intentId={} attemptId={} psp={}", intentId, attemptId, psp);
@@ -165,7 +173,7 @@ public class ConfirmPaymentService {
 
     private ConfirmIntentResult failNoRoute(PaymentIntentEntity intent, String failureCode) {
         stateMachine.assertTransition(PaymentState.CREATED, PaymentState.FAILED, failureCode);
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         int updated = jdbcTemplate.update(
                 """
                 UPDATE payment_intent
@@ -182,7 +190,7 @@ public class ConfirmPaymentService {
         }
         transitionRepository.saveAndFlush(new StateTransitionEntity(
                 UUID.randomUUID(), intent.getId(), PaymentState.CREATED, PaymentState.FAILED,
-                failureCode, ACTOR, now
+                failureCode, PaymentTransitionConstants.ACTOR_CONFIRM_FLOW, now
         ));
         entityManager.clear();
         PaymentIntentEntity failed = loadIntent(intent.getId(), intent.getMerchantId());
@@ -192,7 +200,7 @@ public class ConfirmPaymentService {
     private ConfirmIntentResult complete(PreparedAttempt attempt, PspResult result) {
         Completion completion = completionFor(result);
         stateMachine.assertTransition(PaymentState.AUTH_PENDING, completion.intentState());
-        Instant finishedAt = Instant.now();
+        Instant finishedAt = clock.instant();
 
         int updated = jdbcTemplate.update(
                 """
@@ -207,10 +215,16 @@ public class ConfirmPaymentService {
                 attempt.expectedVersion()
         );
         if (updated == 0) {
+            entityManager.clear();
+            PaymentIntentEntity current = loadIntent(attempt.intentId(), attempt.merchantId());
+            if (current.getState() == completion.intentState()) {
+                log.info("Confirm settlement lost race to matching state intentId={} attemptId={} state={}",
+                        attempt.intentId(), attempt.attemptId(), current.getState());
+                return currentResponse(current);
+            }
             log.error("Confirm result was not committed because intent changed intentId={} attemptId={}",
                     attempt.intentId(), attempt.attemptId());
-            entityManager.clear();
-            return reloadCurrentResponse(attempt.intentId(), attempt.merchantId());
+            return currentResponse(current);
         }
 
         int attemptUpdated = jdbcTemplate.update(
@@ -236,7 +250,7 @@ public class ConfirmPaymentService {
                 PaymentState.AUTH_PENDING,
                 completion.intentState(),
                 completion.transitionCause(),
-                ACTOR,
+                PaymentTransitionConstants.ACTOR_CONFIRM_FLOW,
                 finishedAt
         ));
         entityManager.clear();
@@ -285,19 +299,21 @@ public class ConfirmPaymentService {
     private Completion completionFor(PspResult result) {
         if (result instanceof PspResult.Approved approved) {
             return new Completion(PaymentState.AUTHORISED, "SUCCEEDED", approved.pspRef(),
-                    null, "approved", null, "authorization_approved");
+                    null, "approved", null, PaymentTransitionConstants.CAUSE_AUTHORIZATION_APPROVED);
         }
         if (result instanceof PspResult.Declined declined) {
             return new Completion(PaymentState.FAILED, "DECLINED", null,
-                    declined.code(), "declined", declined.code(), "authorization_declined");
+                    declined.code(), "declined", declined.code(),
+                    PaymentTransitionConstants.CAUSE_AUTHORIZATION_DECLINED);
         }
         if (result instanceof PspResult.RejectedBeforeSend rejected) {
             return new Completion(PaymentState.FAILED, "REJECTED", null,
-                    rejected.reason(), "rejected_before_send", rejected.reason(), "authorization_rejected_before_send");
+                    rejected.reason(), "rejected_before_send", rejected.reason(),
+                    PaymentTransitionConstants.CAUSE_AUTHORIZATION_REJECTED_BEFORE_SEND);
         }
         PspResult.Unknown unknown = (PspResult.Unknown) result;
         return new Completion(PaymentState.UNKNOWN, "UNKNOWN", null,
-                unknown.reason(), "unknown", null, "authorization_unknown");
+                unknown.reason(), "unknown", null, PaymentTransitionConstants.CAUSE_AUTHORIZATION_UNKNOWN);
     }
 
     private record PrepareDecision(PreparedAttempt attempt, ConfirmIntentResult response) {

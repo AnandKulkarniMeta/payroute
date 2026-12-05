@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -27,17 +28,20 @@ public class PaymentIntentPersistenceService {
     private final IdempotencyRecordJdbcRepository idempotencyRepository;
     private final PaymentStateMachine stateMachine;
     private final ObjectMapper objectMapper;
+    private final Clock clock;
 
     public PaymentIntentPersistenceService(PaymentIntentRepository intentRepository,
                                            StateTransitionRepository transitionRepository,
                                            IdempotencyRecordJdbcRepository idempotencyRepository,
                                            PaymentStateMachine stateMachine,
-                                           ObjectMapper objectMapper) {
+                                           ObjectMapper objectMapper,
+                                           Clock clock) {
         this.intentRepository = intentRepository;
         this.transitionRepository = transitionRepository;
         this.idempotencyRepository = idempotencyRepository;
         this.stateMachine = stateMachine;
         this.objectMapper = objectMapper;
+        this.clock = clock;
     }
 
     @Transactional
@@ -47,7 +51,7 @@ public class PaymentIntentPersistenceService {
                                                String requestHash,
                                                CreateIntentCommand command,
                                                String actor) {
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         UUID intentId = UUID.randomUUID();
 
         PaymentIntentEntity intent = new PaymentIntentEntity(
@@ -70,7 +74,7 @@ public class PaymentIntentPersistenceService {
                 intentId,
                 null,
                 PaymentState.CREATED,
-                "INTENT_CREATED",
+                PaymentTransitionConstants.CAUSE_INTENT_CREATED,
                 actor,
                 now
         );
@@ -100,7 +104,7 @@ public class PaymentIntentPersistenceService {
         PaymentState previous = intent.getState();
         stateMachine.assertTransition(previous, targetState, cause, actor);
 
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         intent.applyValidatedTransition(targetState, now);
         PaymentIntentEntity saved = intentRepository.saveAndFlush(intent);
 

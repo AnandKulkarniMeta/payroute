@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -120,6 +121,75 @@ class PaymentStateMachineTest {
                 PaymentState.CAPTURE_PENDING,
                 PaymentState.AUTHORISED
         )).isFalse();
+        assertThat(stateMachine.isMonotonicProgression(
+                PaymentState.CAPTURE_PENDING,
+                PaymentState.AUTHORISED,
+                PaymentTransitionConstants.CAUSE_CAPTURE_FAILED,
+                PaymentTransitionConstants.ACTOR_CAPTURE_FLOW
+        )).isTrue();
+        assertThat(stateMachine.isMonotonicProgression(
+                PaymentState.CAPTURE_PENDING,
+                PaymentState.AUTHORISED,
+                PaymentTransitionConstants.CAUSE_CAPTURE_FAILED,
+                PaymentTransitionConstants.ACTOR_WEBHOOK
+        )).isTrue();
+        assertThat(stateMachine.isMonotonicProgression(
+                PaymentState.CAPTURE_PENDING,
+                PaymentState.AUTHORISED,
+                PaymentTransitionConstants.CAUSE_CAPTURE_NOT_SENT,
+                PaymentTransitionConstants.ACTOR_WEBHOOK
+        )).isFalse();
+    }
+
+    @Test
+    void webhookTransitionsRequireTheirSpecificActorAndCause() {
+        List<Transition> webhookTransitions = List.of(
+                new Transition(PaymentState.AUTH_PENDING, PaymentState.AUTHORISED,
+                        PaymentTransitionConstants.CAUSE_WEBHOOK_AUTHORIZATION_APPROVED),
+                new Transition(PaymentState.AUTH_PENDING, PaymentState.FAILED,
+                        PaymentTransitionConstants.CAUSE_WEBHOOK_AUTHORIZATION_DECLINED),
+                new Transition(PaymentState.UNKNOWN, PaymentState.AUTHORISED,
+                        PaymentTransitionConstants.CAUSE_WEBHOOK_AUTHORIZATION_CONFIRMED),
+                new Transition(PaymentState.UNKNOWN, PaymentState.FAILED,
+                        PaymentTransitionConstants.CAUSE_WEBHOOK_AUTH_DECLINED),
+                new Transition(PaymentState.CAPTURE_PENDING, PaymentState.CAPTURED,
+                        PaymentTransitionConstants.CAUSE_WEBHOOK_CAPTURE_SUCCEEDED),
+                new Transition(PaymentState.UNKNOWN, PaymentState.CAPTURED,
+                        PaymentTransitionConstants.CAUSE_WEBHOOK_CAPTURE_CONFIRMED),
+                new Transition(PaymentState.CAPTURE_PENDING, PaymentState.AUTHORISED,
+                        PaymentTransitionConstants.CAUSE_CAPTURE_FAILED),
+                new Transition(PaymentState.UNKNOWN, PaymentState.AUTHORISED,
+                        PaymentTransitionConstants.CAUSE_CAPTURE_FAILED)
+        );
+
+        for (Transition transition : webhookTransitions) {
+            assertThatCode(() -> stateMachine.assertTransition(
+                    transition.from(),
+                    transition.to(),
+                    transition.cause(),
+                    PaymentTransitionConstants.ACTOR_WEBHOOK
+            )).doesNotThrowAnyException();
+            assertThatThrownBy(() -> stateMachine.assertTransition(
+                    transition.from(),
+                    transition.to(),
+                    transition.cause(),
+                    PaymentTransitionConstants.ACTOR_CONFIRM_FLOW
+            )).isInstanceOf(IllegalStateTransitionException.class);
+            assertThatThrownBy(() -> stateMachine.assertTransition(
+                    transition.from(),
+                    transition.to(),
+                    "wrong_cause",
+                    PaymentTransitionConstants.ACTOR_WEBHOOK
+            )).isInstanceOf(IllegalStateTransitionException.class);
+        }
+
+        assertThat(stateMachine.isAllowed(PaymentState.CAPTURE_PENDING, PaymentState.AUTHORISED)).isFalse();
+        assertThat(stateMachine.isMonotonicProgression(
+                PaymentState.UNKNOWN,
+                PaymentState.AUTHORISED,
+                PaymentTransitionConstants.CAUSE_WEBHOOK_AUTHORIZATION_CONFIRMED,
+                PaymentTransitionConstants.ACTOR_CONFIRM_FLOW
+        )).isFalse();
     }
 
     @Test
@@ -142,5 +212,8 @@ class PaymentStateMachineTest {
         assertThat(stateMachine.isMonotonicProgression(PaymentState.MANUAL_REVIEW, PaymentState.CAPTURED)).isFalse();
         assertThat(stateMachine.isMonotonicProgression(PaymentState.AUTH_PENDING, PaymentState.UNKNOWN)).isFalse();
         assertThat(stateMachine.isMonotonicProgression(PaymentState.CAPTURE_PENDING, PaymentState.UNKNOWN)).isFalse();
+    }
+
+    private record Transition(PaymentState from, PaymentState to, String cause) {
     }
 }
