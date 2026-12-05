@@ -5,7 +5,21 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 cd "$REPO_ROOT"
 
-API_KEY="${PAYROUTE_API_KEY:-pr_dev_insecure_merchant_key_do_not_use_in_prod}"
+load_api_key() {
+    if [[ -n "${PAYROUTE_API_KEY:-}" ]]; then
+        printf '%s' "$PAYROUTE_API_KEY"
+        return
+    fi
+    if [[ -f .env ]]; then
+        sed -n 's/^PAYROUTE_API_KEY=//p' .env | tail -n 1
+    fi
+}
+
+API_KEY="$(load_api_key)"
+if [[ -z "$API_KEY" ]]; then
+    printf 'Set PAYROUTE_API_KEY in the environment or .env (see .env.example).\n' >&2
+    exit 2
+fi
 APP_PORT="${PAYROUTE_PORT:-8080}"
 SIMULATOR_PORT="${SIMULATOR_PORT:-8000}"
 APP_URL="http://localhost:${APP_PORT}"
@@ -549,7 +563,9 @@ tampered_status=$(post_webhook "$tampered_body" "$valid_signature")
 assert_equal "$tampered_status" "401" 'tampered-body response'
 
 current_timestamp=$(python -c 'import time; print(int(time.time()))')
-wrong_signature=$(signature_for "wrong-webhook-secret-that-is-not-the-configured-secret" "$current_timestamp" "$attack_body")
+wrong_secret=$(python -c 'import secrets; print(secrets.token_hex(32))')
+wrong_signature=$(signature_for "$wrong_secret" "$current_timestamp" "$attack_body")
+unset wrong_secret
 wrong_secret_status=$(post_webhook "$attack_body" "$wrong_signature")
 assert_equal "$wrong_secret_status" "401" 'wrong-secret response'
 

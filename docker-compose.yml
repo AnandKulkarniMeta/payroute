@@ -5,6 +5,7 @@ services:
     environment:
       POSTGRES_DB: payroute
       POSTGRES_USER: ${PAYROUTE_FLYWAY_DB_USER:-payroute}
+      # Insecure, dev only fallbacks; replace for any non-local deployment.
       POSTGRES_PASSWORD: ${PAYROUTE_FLYWAY_DB_PASSWORD:-payroute_dev_password}
       PAYROUTE_APP_DB_PASSWORD: ${PAYROUTE_APP_DB_PASSWORD:-payroute_app_dev_password}
     ports:
@@ -25,7 +26,7 @@ services:
     container_name: payroute-simulator
     environment:
       SIM_TEST_MODE: ${SIM_TEST_MODE:-false}
-      # Insecure development-only fallback; replace it through .env outside local development.
+      # Insecure, dev only fallback; keep this equal to the app's verification secret.
       SIM_WEBHOOK_SECRET: ${SIM_WEBHOOK_SECRET:-dev-only-insecure-sim-webhook-secret-change-in-production-32bytes!}
       SIM_WEBHOOK_TARGET_URL: ${SIM_WEBHOOK_TARGET_URL:-http://app:8080/v1/webhooks/simpsp}
     ports:
@@ -58,8 +59,10 @@ services:
       PAYROUTE_DB_PASSWORD: ${PAYROUTE_APP_DB_PASSWORD:-payroute_app_dev_password}
       PAYROUTE_FLYWAY_DB_USER: ${PAYROUTE_FLYWAY_DB_USER:-payroute}
       PAYROUTE_FLYWAY_DB_PASSWORD: ${PAYROUTE_FLYWAY_DB_PASSWORD:-payroute_dev_password}
+      # Insecure, dev only fallbacks; replace for any non-local deployment.
       PAYROUTE_JWT_SECRET: ${PAYROUTE_JWT_SECRET:-dev-only-insecure-hs256-jwt-secret-change-in-production-32bytes!}
       PAYROUTE_JWT_ISSUER: ${PAYROUTE_JWT_ISSUER:-payroute-local}
+      # Insecure, dev only fallback; must match the simulator's signing secret.
       SIM_WEBHOOK_SECRET: ${SIM_WEBHOOK_SECRET:-dev-only-insecure-sim-webhook-secret-change-in-production-32bytes!}
       PAYROUTE_SIMPSP_BASE_URL: ${PAYROUTE_SIMPSP_BASE_URL:-http://simulator:8000}
       PAYROUTE_CONFIRM_DEADLINE: ${PAYROUTE_CONFIRM_DEADLINE:-5s}
