@@ -1,0 +1,550 @@
+PayRoute Phase 4 demo (host API port 8082)
+The demo recreates Compose containers and preserves the PostgreSQL volume.
+
+Starting a fresh Compose stack in simulator test mode for protected attack demonstrations.
+ Container payroute-app Stopping 
+ Container payroute-app Stopped 
+ Container payroute-app Removing 
+ Container payroute-app Removed 
+ Container payroute-postgres Stopping 
+ Container payroute-simulator Stopping 
+ Container payroute-postgres Stopped 
+ Container payroute-postgres Removing 
+ Container payroute-postgres Removed 
+ Container payroute-simulator Stopped 
+ Container payroute-simulator Removing 
+ Container payroute-simulator Removed 
+ Network payroute_default Removing 
+ Network payroute_default Removed 
+ Image payroute-simulator Building 
+ Image payroute-payroute Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 1.09kB done
+#1 DONE 0.0s
+
+#2 [payroute internal] load build definition from Dockerfile
+#2 transferring dockerfile: 523B 0.0s done
+#2 DONE 0.0s
+
+#3 [simulator internal] load build definition from Dockerfile
+#3 transferring dockerfile: 546B 0.0s done
+#3 DONE 0.0s
+
+#4 [simulator internal] load metadata for docker.io/library/python:3.12.9-slim
+#4 DONE 0.2s
+
+#5 [payroute] resolve image config for docker-image://docker.io/docker/dockerfile:1
+#5 ...
+
+#6 [simulator internal] load .dockerignore
+#6 transferring context: 2B done
+#6 DONE 0.0s
+
+#7 [simulator internal] load build context
+#7 transferring context: 64B done
+#7 DONE 0.0s
+
+#8 [simulator 1/6] FROM docker.io/library/python:3.12.9-slim@sha256:48a11b7ba705fd53bf15248d1f94d36c39549903c5d59edcfa2f3f84126e7b44
+#8 resolve docker.io/library/python:3.12.9-slim@sha256:48a11b7ba705fd53bf15248d1f94d36c39549903c5d59edcfa2f3f84126e7b44 0.0s done
+#8 DONE 0.0s
+
+#9 [simulator 2/6] WORKDIR /app
+#9 CACHED
+
+#10 [simulator 3/6] COPY requirements.txt .
+#10 CACHED
+
+#11 [simulator 4/6] RUN pip install --no-cache-dir -r requirements.txt
+#11 CACHED
+
+#12 [simulator 5/6] RUN addgroup --system simulator && adduser --system --ingroup simulator simulator
+#12 CACHED
+
+#13 [simulator 6/6] COPY --chown=simulator:simulator app.py .
+#13 CACHED
+
+#14 [simulator] exporting to image
+#14 exporting layers done
+#14 exporting manifest sha256:58b0f4ee651e9f8fe40541cc5a836f2317260d924cc08e1ad8165693c28e432f done
+#14 exporting config sha256:80a9f98febf23a6c1a0aa08aa3016196043b44fabec8fc1ad43a32b444a51cbc done
+#14 exporting attestation manifest sha256:e51103f30d3a7f96b2ddb2d88ac5e4604cd4036458aa08448090bb3c0d20f9df 0.0s done
+#14 exporting manifest list sha256:4977b8595a4a54b556bb1d885d379d654d68823e1b21cee95d919bf26be44516 0.0s done
+#14 naming to docker.io/library/payroute-simulator:latest
+#14 naming to docker.io/library/payroute-simulator:latest done
+#14 unpacking to docker.io/library/payroute-simulator:latest 0.0s done
+#14 DONE 0.2s
+
+#5 [payroute] resolve image config for docker-image://docker.io/docker/dockerfile:1
+#5 ...
+
+#15 [simulator] resolving provenance for metadata file
+#15 DONE 0.1s
+
+#5 [payroute] resolve image config for docker-image://docker.io/docker/dockerfile:1
+#5 DONE 2.0s
+
+#16 [payroute] docker-image://docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+#16 resolve docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183 0.0s done
+#16 CACHED
+
+#17 [payroute internal] load metadata for docker.io/library/eclipse-temurin:21-jre-alpine
+#17 ...
+
+#18 [payroute internal] load metadata for docker.io/library/maven:3.9.9-eclipse-temurin-21-alpine
+#18 DONE 1.3s
+
+#17 [payroute internal] load metadata for docker.io/library/eclipse-temurin:21-jre-alpine
+#17 DONE 1.6s
+
+#19 [payroute internal] load .dockerignore
+#19 transferring context: 2B done
+#19 DONE 0.0s
+
+#20 [payroute internal] load build context
+#20 DONE 0.0s
+
+#21 [payroute runtime 1/5] FROM docker.io/library/eclipse-temurin:21-jre-alpine@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70
+#21 resolve docker.io/library/eclipse-temurin:21-jre-alpine@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70 0.0s done
+#21 DONE 0.1s
+
+#22 [payroute build 1/6] FROM docker.io/library/maven:3.9.9-eclipse-temurin-21-alpine@sha256:5a8b906c4faa11d33f6c74758f67db8eac25441e14b0729f6d50ff78992be58a
+#22 resolve docker.io/library/maven:3.9.9-eclipse-temurin-21-alpine@sha256:5a8b906c4faa11d33f6c74758f67db8eac25441e14b0729f6d50ff78992be58a
+#22 resolve docker.io/library/maven:3.9.9-eclipse-temurin-21-alpine@sha256:5a8b906c4faa11d33f6c74758f67db8eac25441e14b0729f6d50ff78992be58a 0.1s done
+#22 DONE 0.1s
+
+#20 [payroute internal] load build context
+#20 transferring context: 10.86kB 0.0s done
+#20 DONE 0.0s
+
+#23 [payroute build 5/6] COPY src ./src
+#23 CACHED
+
+#24 [payroute build 6/6] RUN mvn -B -DskipTests package
+#24 CACHED
+
+#25 [payroute build 2/6] WORKDIR /app
+#25 CACHED
+
+#26 [payroute build 3/6] COPY pom.xml .
+#26 CACHED
+
+#27 [payroute build 4/6] RUN mvn -B dependency:go-offline
+#27 CACHED
+
+#28 [payroute runtime 4/5] COPY --from=build /app/target/payroute-*.jar /app/app.jar
+#28 CACHED
+
+#29 [payroute runtime 2/5] WORKDIR /app
+#29 CACHED
+
+#30 [payroute runtime 3/5] RUN addgroup -S payroute && adduser -S payroute -G payroute
+#30 CACHED
+
+#31 [payroute runtime 5/5] RUN chown payroute:payroute /app/app.jar
+#31 CACHED
+
+#32 [payroute] exporting to image
+#32 exporting layers done
+#32 exporting manifest sha256:e7cf48e2e50f98babf4ea043bf484f1660d4bb664053902b698e2b92f4109af1 done
+#32 exporting config sha256:0fb98fb051ff43d71c09ba6062fdfc77ca74c1566885e5981b55188670b2a3dd done
+#32 exporting attestation manifest sha256:64ba03780394dfd439cca008a381219dcaf779542af17198a1f1e3e7da84e629 0.0s done
+#32 exporting manifest list sha256:dbb687778988e2aced458034fca28d7ec5c82edae1e4cf21d7eda789b4ed818a
+#32 exporting manifest list sha256:dbb687778988e2aced458034fca28d7ec5c82edae1e4cf21d7eda789b4ed818a 0.0s done
+#32 naming to docker.io/library/payroute-payroute:latest done
+#32 unpacking to docker.io/library/payroute-payroute:latest 0.0s done
+#32 DONE 0.1s
+
+#33 [payroute] resolving provenance for metadata file
+#33 DONE 0.1s
+ Image payroute-simulator Built 
+ Image payroute-payroute Built 
+ Network payroute_default Creating 
+ Network payroute_default Created 
+ Container payroute-postgres Creating 
+ Container payroute-simulator Creating 
+ Container payroute-simulator Created 
+ Container payroute-postgres Created 
+ Container payroute-app Creating 
+ Container payroute-app Created 
+ Container payroute-postgres Starting 
+ Container payroute-simulator Starting 
+ Container payroute-simulator Started 
+ Container payroute-postgres Started 
+ Container payroute-postgres Waiting 
+ Container payroute-simulator Waiting 
+ Container payroute-simulator Healthy 
+ Container payroute-postgres Healthy 
+ Container payroute-app Starting 
+ Container payroute-app Started 
+Fresh Compose containers are healthy; simulator state has been reset.
+
+Step 1: Run a normal authorization and capture; inspect the acknowledged push events.
+Created intent 205dfd87-527b-4b49-b91e-ae83ff5a4131 for merchant 11111111-1111-1111-1111-111111111111.
+capture.captured | evt_56d75856ec937d6d8b1b3fbf | ALREADY_APPLIED
+authorization.approved | evt_5fe4d2c37c9e0ad72f271e54 | ALREADY_APPLIED
+PASS step 1: normal synchronous flow completed and both push webhooks were stored as ALREADY_APPLIED
+
+Step 2: Resolve UNKNOWN authorization from a push webhook and print its transition history.
+Created intent 28a9b9f3-14d6-4103-ab53-c56eff2b6c9c for merchant 11111111-1111-1111-1111-111111111111.
+Intent before webhook:
+{
+    "id": "28a9b9f3-14d6-4103-ab53-c56eff2b6c9c",
+    "merchantId": "11111111-1111-1111-1111-111111111111",
+    "amountMinor": 1200,
+    "currency": "INR",
+    "paymentMethod": "UPI",
+    "bankCode": null,
+    "state": "UNKNOWN",
+    "version": 2,
+    "capturedAttemptId": null,
+    "refundedAmountMinor": 0,
+    "failureCode": null,
+    "createdAt": "2026-12-05T10:59:33.955761Z",
+    "updatedAt": "2026-12-05T10:59:34.411413Z",
+    "transitions": [
+        {
+            "id": "1fd906e4-7436-4341-92fe-169f12997b08",
+            "fromState": null,
+            "toState": "CREATED",
+            "cause": "INTENT_CREATED",
+            "actor": "merchant:11111111-1111-1111-1111-111111111111",
+            "at": "2026-12-05T10:59:33.955761Z"
+        },
+        {
+            "id": "02c7ea14-4142-44dc-ab18-7c35c5cd1aca",
+            "fromState": "CREATED",
+            "toState": "ROUTED",
+            "cause": "route_selected:simpsp",
+            "actor": "confirm-flow",
+            "at": "2026-12-05T10:59:34.385248Z"
+        },
+        {
+            "id": "2481016a-e22d-4148-bf6b-3c5286deb69e",
+            "fromState": "ROUTED",
+            "toState": "AUTH_PENDING",
+            "cause": "authorization_started",
+            "actor": "confirm-flow",
+            "at": "2026-12-05T10:59:34.385248Z"
+        },
+        {
+            "id": "c8d83ee3-c4ac-496c-898d-62728616e7ce",
+            "fromState": "AUTH_PENDING",
+            "toState": "UNKNOWN",
+            "cause": "authorization_unknown",
+            "actor": "confirm-flow",
+            "at": "2026-12-05T10:59:34.411413Z"
+        }
+    ],
+    "attempts": [
+        {
+            "psp": "simpsp",
+            "operation": "AUTH",
+            "attemptNo": 1,
+            "state": "UNKNOWN",
+            "errorCode": "http_5xx",
+            "startedAt": "2026-12-05T10:59:34.385248Z",
+            "finishedAt": "2026-12-05T10:59:34.411413Z"
+        }
+    ]
+}
+Intent after webhook:
+{
+    "id": "28a9b9f3-14d6-4103-ab53-c56eff2b6c9c",
+    "merchantId": "11111111-1111-1111-1111-111111111111",
+    "amountMinor": 1200,
+    "currency": "INR",
+    "paymentMethod": "UPI",
+    "bankCode": null,
+    "state": "AUTHORISED",
+    "version": 3,
+    "capturedAttemptId": null,
+    "refundedAmountMinor": 0,
+    "failureCode": null,
+    "createdAt": "2026-12-05T10:59:33.955761Z",
+    "updatedAt": "2026-12-05T10:59:34.755574Z",
+    "transitions": [
+        {
+            "id": "1fd906e4-7436-4341-92fe-169f12997b08",
+            "fromState": null,
+            "toState": "CREATED",
+            "cause": "INTENT_CREATED",
+            "actor": "merchant:11111111-1111-1111-1111-111111111111",
+            "at": "2026-12-05T10:59:33.955761Z"
+        },
+        {
+            "id": "02c7ea14-4142-44dc-ab18-7c35c5cd1aca",
+            "fromState": "CREATED",
+            "toState": "ROUTED",
+            "cause": "route_selected:simpsp",
+            "actor": "confirm-flow",
+            "at": "2026-12-05T10:59:34.385248Z"
+        },
+        {
+            "id": "2481016a-e22d-4148-bf6b-3c5286deb69e",
+            "fromState": "ROUTED",
+            "toState": "AUTH_PENDING",
+            "cause": "authorization_started",
+            "actor": "confirm-flow",
+            "at": "2026-12-05T10:59:34.385248Z"
+        },
+        {
+            "id": "c8d83ee3-c4ac-496c-898d-62728616e7ce",
+            "fromState": "AUTH_PENDING",
+            "toState": "UNKNOWN",
+            "cause": "authorization_unknown",
+            "actor": "confirm-flow",
+            "at": "2026-12-05T10:59:34.411413Z"
+        },
+        {
+            "id": "1e5b9425-9bd5-44dd-a643-5f78cf9f4d08",
+            "fromState": "UNKNOWN",
+            "toState": "AUTHORISED",
+            "cause": "auth_confirmed_by_webhook",
+            "actor": "webhook",
+            "at": "2026-12-05T10:59:34.755574Z"
+        }
+    ],
+    "attempts": [
+        {
+            "psp": "simpsp",
+            "operation": "AUTH",
+            "attemptNo": 1,
+            "state": "SUCCEEDED",
+            "errorCode": null,
+            "startedAt": "2026-12-05T10:59:34.385248Z",
+            "finishedAt": "2026-12-05T10:59:34.755574Z"
+        }
+    ]
+}
+Transition history:
+merchant:11111111-1111-1111-1111-111111111111: None -> CREATED (INTENT_CREATED)
+confirm-flow: CREATED -> ROUTED (route_selected:simpsp)
+confirm-flow: ROUTED -> AUTH_PENDING (authorization_started)
+confirm-flow: AUTH_PENDING -> UNKNOWN (authorization_unknown)
+webhook: UNKNOWN -> AUTHORISED (auth_confirmed_by_webhook)
+PASS step 2: authorization timeout returned UNKNOWN and its signed push webhook resolved it to AUTHORISED
+
+Step 3: Resolve UNKNOWN capture by webhook; verify one ledger entry, trial balance, and ledger invariants.
+Created intent d93a2cba-e89d-4cfa-b557-58f93e1c320f for merchant 11111111-1111-1111-1111-111111111111.
+Intent before webhook:
+{
+    "id": "d93a2cba-e89d-4cfa-b557-58f93e1c320f",
+    "merchantId": "11111111-1111-1111-1111-111111111111",
+    "amountMinor": 1200,
+    "currency": "INR",
+    "paymentMethod": "UPI",
+    "bankCode": null,
+    "state": "UNKNOWN",
+    "version": 4,
+    "capturedAttemptId": null,
+    "refundedAmountMinor": 0,
+    "failureCode": null,
+    "createdAt": "2026-12-05T10:59:35.813890Z",
+    "updatedAt": "2026-12-05T10:59:37.204217Z",
+    "transitions": [
+        {
+            "id": "ceb94e51-6c21-4d07-b802-13e90932e3fa",
+            "fromState": null,
+            "toState": "CREATED",
+            "cause": "INTENT_CREATED",
+            "actor": "merchant:11111111-1111-1111-1111-111111111111",
+            "at": "2026-12-05T10:59:35.813890Z"
+        },
+        {
+            "id": "cdf20957-9cae-42dc-beae-7520a771a2ff",
+            "fromState": "CREATED",
+            "toState": "ROUTED",
+            "cause": "route_selected:simpsp",
+            "actor": "confirm-flow",
+            "at": "2026-12-05T10:59:36.660943Z"
+        },
+        {
+            "id": "febdb084-6ea6-4d8b-a7a6-03d4b10730de",
+            "fromState": "ROUTED",
+            "toState": "AUTH_PENDING",
+            "cause": "authorization_started",
+            "actor": "confirm-flow",
+            "at": "2026-12-05T10:59:36.660943Z"
+        },
+        {
+            "id": "cc400eb9-4a3c-4fb1-ba9d-9149738fa2c3",
+            "fromState": "AUTH_PENDING",
+            "toState": "AUTHORISED",
+            "cause": "authorization_approved",
+            "actor": "confirm-flow",
+            "at": "2026-12-05T10:59:36.698167Z"
+        },
+        {
+            "id": "f0956d95-c3c8-4e4d-bd47-8b5b36819c09",
+            "fromState": "AUTHORISED",
+            "toState": "CAPTURE_PENDING",
+            "cause": "capture_started",
+            "actor": "capture-flow",
+            "at": "2026-12-05T10:59:37.188156Z"
+        },
+        {
+            "id": "b0dd5870-13a5-469e-b626-f654b9e8746a",
+            "fromState": "CAPTURE_PENDING",
+            "toState": "UNKNOWN",
+            "cause": "capture_unknown",
+            "actor": "capture-flow",
+            "at": "2026-12-05T10:59:37.204217Z"
+        }
+    ],
+    "attempts": [
+        {
+            "psp": "simpsp",
+            "operation": "AUTH",
+            "attemptNo": 1,
+            "state": "SUCCEEDED",
+            "errorCode": null,
+            "startedAt": "2026-12-05T10:59:36.660943Z",
+            "finishedAt": "2026-12-05T10:59:36.698167Z"
+        },
+        {
+            "psp": "simpsp",
+            "operation": "CAPTURE",
+            "attemptNo": 1,
+            "state": "UNKNOWN",
+            "errorCode": "http_5xx",
+            "startedAt": "2026-12-05T10:59:37.188156Z",
+            "finishedAt": "2026-12-05T10:59:37.204217Z"
+        }
+    ]
+}
+Intent after webhook:
+{
+    "id": "d93a2cba-e89d-4cfa-b557-58f93e1c320f",
+    "merchantId": "11111111-1111-1111-1111-111111111111",
+    "amountMinor": 1200,
+    "currency": "INR",
+    "paymentMethod": "UPI",
+    "bankCode": null,
+    "state": "CAPTURED",
+    "version": 5,
+    "capturedAttemptId": "6966a8c2-9157-467a-8641-3798a8fc1696",
+    "refundedAmountMinor": 0,
+    "failureCode": null,
+    "createdAt": "2026-12-05T10:59:35.813890Z",
+    "updatedAt": "2026-12-05T10:59:38.787290Z",
+    "transitions": [
+        {
+            "id": "ceb94e51-6c21-4d07-b802-13e90932e3fa",
+            "fromState": null,
+            "toState": "CREATED",
+            "cause": "INTENT_CREATED",
+            "actor": "merchant:11111111-1111-1111-1111-111111111111",
+            "at": "2026-12-05T10:59:35.813890Z"
+        },
+        {
+            "id": "cdf20957-9cae-42dc-beae-7520a771a2ff",
+            "fromState": "CREATED",
+            "toState": "ROUTED",
+            "cause": "route_selected:simpsp",
+            "actor": "confirm-flow",
+            "at": "2026-12-05T10:59:36.660943Z"
+        },
+        {
+            "id": "febdb084-6ea6-4d8b-a7a6-03d4b10730de",
+            "fromState": "ROUTED",
+            "toState": "AUTH_PENDING",
+            "cause": "authorization_started",
+            "actor": "confirm-flow",
+            "at": "2026-12-05T10:59:36.660943Z"
+        },
+        {
+            "id": "cc400eb9-4a3c-4fb1-ba9d-9149738fa2c3",
+            "fromState": "AUTH_PENDING",
+            "toState": "AUTHORISED",
+            "cause": "authorization_approved",
+            "actor": "confirm-flow",
+            "at": "2026-12-05T10:59:36.698167Z"
+        },
+        {
+            "id": "f0956d95-c3c8-4e4d-bd47-8b5b36819c09",
+            "fromState": "AUTHORISED",
+            "toState": "CAPTURE_PENDING",
+            "cause": "capture_started",
+            "actor": "capture-flow",
+            "at": "2026-12-05T10:59:37.188156Z"
+        },
+        {
+            "id": "b0dd5870-13a5-469e-b626-f654b9e8746a",
+            "fromState": "CAPTURE_PENDING",
+            "toState": "UNKNOWN",
+            "cause": "capture_unknown",
+            "actor": "capture-flow",
+            "at": "2026-12-05T10:59:37.204217Z"
+        },
+        {
+            "id": "b18baaf6-0c05-43fe-8c29-318699bc2179",
+            "fromState": "UNKNOWN",
+            "toState": "CAPTURED",
+            "cause": "capture_confirmed_by_webhook",
+            "actor": "webhook",
+            "at": "2026-12-05T10:59:38.787290Z"
+        }
+    ],
+    "attempts": [
+        {
+            "psp": "simpsp",
+            "operation": "AUTH",
+            "attemptNo": 1,
+            "state": "SUCCEEDED",
+            "errorCode": null,
+            "startedAt": "2026-12-05T10:59:36.660943Z",
+            "finishedAt": "2026-12-05T10:59:36.698167Z"
+        },
+        {
+            "psp": "simpsp",
+            "operation": "CAPTURE",
+            "attemptNo": 1,
+            "state": "SUCCEEDED",
+            "errorCode": null,
+            "startedAt": "2026-12-05T10:59:37.188156Z",
+            "finishedAt": "2026-12-05T10:59:38.787290Z"
+        }
+    ]
+}
+Capture ledger entry and postings:
+729037e6-9341-49d8-bb1c-359ea3c714af | capture:d93a2cba-e89d-4cfa-b557-58f93e1c320f | PSP_RECEIVABLE:simpsp:INR | debit=1200 | credit=0
+729037e6-9341-49d8-bb1c-359ea3c714af | capture:d93a2cba-e89d-4cfa-b557-58f93e1c320f | MERCHANT_PAYABLE:11111111-1111-1111-1111-111111111111:INR | debit=0 | credit=1200
+Trial balance:
+MERCHANT_PAYABLE:11111111-1111-1111-1111-111111111111:INR | debit=0 | credit=7200 | balance=7200
+PSP_RECEIVABLE:simpsp:INR | debit=7200 | credit=0 | balance=7200
+Ledger invariants: PASS
+PASS step 3: UNKNOWN capture resolved, exactly one ledger entry was posted, and all ledger invariants passed
+
+Step 4: Drop every webhook during a silent capture and show the PSP-held outcome for Phase 5.
+Created intent 16a6edc6-69ee-4115-94bb-cacf52619976 for merchant 11111111-1111-1111-1111-111111111111.
+Intent 16a6edc6-69ee-4115-94bb-cacf52619976 remains UNKNOWN; simulator captures_held=3, deliveries_dropped=2.
+This is what the Phase 5 resolver will fix.
+PASS step 4: simulator held the capture but dropped its webhook; PayRoute remains UNKNOWN without a ledger entry
+
+Step 5: Duplicate every push delivery; prove two acknowledgements per event and one ledger entry.
+Created intent 8b80adc2-26a4-4af5-9f8d-0ac54a434e84 for merchant 11111111-1111-1111-1111-111111111111.
+Simulator stored events=2, deliveries_acked=4; app event rows=2; capture ledger entries=1.
+PASS step 5: each event was acknowledged twice, stored once, and capture posted exactly one ledger entry
+
+Step 6: Deliver result before pending; verify the late pending event is informational and state is unchanged.
+Created intent c4926401-92e7-4c9a-808f-87365b8b701f for merchant 11111111-1111-1111-1111-111111111111.
+authorization.pending | evt_ad80f931f554a3b158a26dd8 | IGNORED_INFORMATIONAL
+authorization.approved | evt_3d4b95ea8b7c0042943274ae | ALREADY_APPLIED
+PASS step 6: the delayed pending delivery arrived after the result, was IGNORED_INFORMATIONAL, and did not change state
+
+Step 7: Reject tampered, wrong-secret, expired, and unsigned held deliveries without storing any event.
+Created intent 6a53f66d-b262-47b8-9137-10eed425e6c3 for merchant 11111111-1111-1111-1111-111111111111.
+tampered=401 wrong_secret=401 old_timestamp=401 unsigned=401; app event rows unchanged at 16.
+PASS step 7: all four invalid deliveries returned 401 and none claimed an event id in the database
+
+Step 8: Emit a signed mismatched capture event; verify MISMATCH is visible and state remains unchanged.
+Created intent f735f406-4574-47bb-97f3-5ad454e940b1 for merchant 11111111-1111-1111-1111-111111111111.
+capture.captured | evt_demo_mismatch_ae687a38d8ed41cc8caf08eff8c24789 | MISMATCH
+PASS step 8: correctly signed amount mismatch was stored as MISMATCH; intent and ledger were unchanged
+
+All Phase 4 demo checks passed.
+ Container payroute-simulator Recreate 
+ Container payroute-simulator Recreated 
+ Container payroute-simulator Starting 
+ Container payroute-simulator Started 
+Simulator restarted with test-only webhook controls disabled.

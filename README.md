@@ -285,14 +285,30 @@ are documented in [docs/performance-run.md](docs/performance-run.md).
 
 ## Demo
 
-The Phase 3 demo recreates the Compose containers, preserves the PostgreSQL
+The Phase 4 webhook demo recreates the Compose containers, preserves the PostgreSQL
 volume, resets and explicitly configures the simulator, then checks capture,
-ledger postings and balances, application/owner database protections, commit-
-time balance enforcement, and an ambiguous capture result.
-The demo preserves the database volume unless you run `docker compose down -v`
-first to remove it and start with a fresh local database.
+signed push delivery, asynchronous UNKNOWN resolution, duplicate and late
+delivery handling, rejected attacks, mismatch visibility, and ledger
+invariants. It enables simulator test mode only for the run and recreates the
+simulator with test mode disabled on exit.
 
 From Git Bash, WSL, or another Bash:
+
+```bash
+PAYROUTE_PORT=8082 ./scripts/demo-phase4.sh
+```
+
+The Phase 4 demo preserves the database volume and uses unique demo records.
+Full instructions and a captured successful run are in
+[docs/demo-phase4.md](docs/demo-phase4.md) and
+[docs/demo-output-phase4.txt](docs/demo-output-phase4.txt).
+
+The earlier Phase 3 ledger and database-protection demo remains available as
+`scripts/demo-phase3.sh`. Both demos preserve the PostgreSQL volume unless you
+run `docker compose down -v` first to remove it and start with a fresh local
+database.
+
+From Git Bash, WSL, or another Bash, run the Phase 3 demo with:
 
 ```bash
 PAYROUTE_PORT=8082 ./scripts/demo-phase3.sh

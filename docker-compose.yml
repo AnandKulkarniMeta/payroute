@@ -24,7 +24,7 @@ services:
       dockerfile: Dockerfile
     container_name: payroute-simulator
     environment:
-      SIM_TEST_MODE: "false"
+      SIM_TEST_MODE: ${SIM_TEST_MODE:-false}
       # Insecure development-only fallback; replace it through .env outside local development.
       SIM_WEBHOOK_SECRET: ${SIM_WEBHOOK_SECRET:-dev-only-insecure-sim-webhook-secret-change-in-production-32bytes!}
       SIM_WEBHOOK_TARGET_URL: ${SIM_WEBHOOK_TARGET_URL:-http://app:8080/v1/webhooks/simpsp}
