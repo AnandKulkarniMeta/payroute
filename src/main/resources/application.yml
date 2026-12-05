@@ -43,6 +43,12 @@ payroute:
     jwt:
       secret: ${PAYROUTE_JWT_SECRET:dev-only-insecure-hs256-jwt-secret-change-in-production-32bytes!}
       issuer: ${PAYROUTE_JWT_ISSUER:payroute-local}
+  psp:
+    simpsp:
+      webhook:
+        secrets: ${SIM_WEBHOOK_SECRET:}
+        tolerance: ${PAYROUTE_SIMPSP_WEBHOOK_TOLERANCE:300s}
+        max-body-size: ${PAYROUTE_SIMPSP_WEBHOOK_MAX_BODY_SIZE:65536}
 
 psp:
   simpsp:

@@ -17,6 +17,12 @@ payroute:
     jwt:
       secret: test-only-hs256-jwt-secret-at-least-32-bytes-long!!
       issuer: payroute-test
+  psp:
+    simpsp:
+      webhook:
+        secrets:
+          - test-only-webhook-secret-for-tests-at-least-32-bytes
+        tolerance: 5s
 
 psp:
   simpsp:
