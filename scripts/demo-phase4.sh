@@ -42,7 +42,7 @@ restore_simulator_test_mode() {
     local exit_status=$?
     if [[ "$DEMO_STACK_STARTED" == true ]]; then
         export SIM_TEST_MODE=false
-        if ! docker compose up --detach --force-recreate simulator >/dev/null; then
+        if ! docker_compose_quiet up --detach --force-recreate simulator; then
             printf 'FAIL cleanup: could not recreate simulator with SIM_TEST_MODE=false\n' >&2
             exit_status=1
         else
@@ -80,6 +80,20 @@ begin_step() {
 
 pass_step() {
     printf 'PASS step %s: %s\n' "$CURRENT_STEP" "$1"
+}
+
+docker_compose_quiet() {
+    local output_file
+    local status
+    output_file=$(mktemp)
+    if docker compose "$@" >"$output_file" 2>&1; then
+        rm -f "$output_file"
+    else
+        status=$?
+        cat "$output_file" >&2
+        rm -f "$output_file"
+        return "$status"
+    fi
 }
 
 assert_equal() {
@@ -380,10 +394,10 @@ printf 'The demo recreates Compose containers and preserves the PostgreSQL volum
 
 printf '\nStarting a fresh Compose stack in simulator test mode for protected attack demonstrations.\n'
 export SIM_TEST_MODE=true
-docker compose down --remove-orphans >/dev/null
+docker_compose_quiet down --remove-orphans
 DEMO_STACK_STARTED=true
-docker compose build --quiet
-docker compose up --detach --quiet-pull >/dev/null
+docker_compose_quiet build --quiet
+docker_compose_quiet up --detach --quiet-pull
 wait_for_health || fail_step 'application and simulator did not become healthy'
 SIM_WEBHOOK_SECRET=$(docker compose exec -T simulator printenv SIM_WEBHOOK_SECRET | tr -d '\r')
 JWT_SECRET=$(docker compose exec -T payroute printenv PAYROUTE_JWT_SECRET | tr -d '\r')

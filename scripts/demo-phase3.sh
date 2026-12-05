@@ -51,6 +51,20 @@ pass_step() {
     printf 'PASS step %s: %s\n' "$CURRENT_STEP" "$1"
 }
 
+docker_compose_quiet() {
+    local output_file
+    local status
+    output_file=$(mktemp)
+    if docker compose "$@" >"$output_file" 2>&1; then
+        rm -f "$output_file"
+    else
+        status=$?
+        cat "$output_file" >&2
+        rm -f "$output_file"
+        return "$status"
+    fi
+}
+
 set_simulator_config() {
     local auth_scenario="$1"
     local capture_scenario="$2"
@@ -192,9 +206,9 @@ printf 'PayRoute Phase 3 demo (host API port %s)\n' "$APP_PORT"
 printf 'This demo leaves the PostgreSQL named volume intact.\n'
 
 begin_step 1 'Recreate the Compose stack, wait for health, reset the simulator, and set explicit deterministic config.'
-docker compose down --remove-orphans >/dev/null
-docker compose build --quiet
-docker compose up --detach --quiet-pull >/dev/null
+docker_compose_quiet down --remove-orphans
+docker_compose_quiet build --quiet
+docker_compose_quiet up --detach --quiet-pull
 wait_for_health || fail_step 'application and simulator did not become healthy'
 reset_response=$(curl --silent --show-error --fail --request POST "$SIMULATOR_URL/sim/reset")
 [[ "$(printf '%s' "$reset_response" | json_field status)" == "reset" ]] || fail_step 'simulator reset did not succeed'
