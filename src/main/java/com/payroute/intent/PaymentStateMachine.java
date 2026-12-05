@@ -19,8 +19,18 @@ import java.util.Set;
 public class PaymentStateMachine {
 
     private static final Logger log = LoggerFactory.getLogger(PaymentStateMachine.class);
-    private static final String CAPTURE_FLOW_ACTOR = "capture-flow";
-    private static final Set<String> CAPTURE_ROLLBACK_CAUSES = Set.of("capture_failed", "capture_not_sent");
+    private static final Set<String> CAPTURE_ROLLBACK_CAUSES = Set.of(
+            PaymentTransitionConstants.CAUSE_CAPTURE_FAILED,
+            PaymentTransitionConstants.CAUSE_CAPTURE_NOT_SENT
+    );
+    private static final Set<String> WEBHOOK_CAUSES = Set.of(
+            PaymentTransitionConstants.CAUSE_WEBHOOK_AUTHORIZATION_APPROVED,
+            PaymentTransitionConstants.CAUSE_WEBHOOK_AUTHORIZATION_CONFIRMED,
+            PaymentTransitionConstants.CAUSE_WEBHOOK_AUTHORIZATION_DECLINED,
+            PaymentTransitionConstants.CAUSE_WEBHOOK_AUTH_DECLINED,
+            PaymentTransitionConstants.CAUSE_WEBHOOK_CAPTURE_SUCCEEDED,
+            PaymentTransitionConstants.CAUSE_WEBHOOK_CAPTURE_CONFIRMED
+    );
 
     private static final Map<PaymentState, Set<PaymentState>> TRANSITIONS;
 
@@ -99,7 +109,7 @@ public class PaymentStateMachine {
             if (!isAllowed(from, to)) {
                 assertTransition(from, to);
             }
-            if ("no_route".equals(cause)) {
+            if (PaymentTransitionConstants.CAUSE_NO_ROUTE.equals(cause)) {
                 return;
             }
             throw new IllegalStateTransitionException("CREATED may transition to FAILED only for no_route");
@@ -109,7 +119,7 @@ public class PaymentStateMachine {
 
     public void assertTransition(PaymentState from, PaymentState to, String cause, String actor) {
         if (from == PaymentState.CAPTURE_PENDING && to == PaymentState.AUTHORISED) {
-            if (CAPTURE_FLOW_ACTOR.equals(actor) && CAPTURE_ROLLBACK_CAUSES.contains(cause)) {
+            if (isMonotonicProgression(from, to, cause, actor)) {
                 return;
             }
             log.warn("Rejected CAPTURE_PENDING -> AUTHORISED transition cause={} actor={}", cause, actor);
@@ -117,7 +127,66 @@ public class PaymentStateMachine {
                     "CAPTURE_PENDING may return to AUTHORISED only for a capture failure or unsent request"
             );
         }
+
+        if (from == PaymentState.UNKNOWN && to == PaymentState.AUTHORISED) {
+            if (isMonotonicProgression(from, to, cause, actor)) {
+                return;
+            }
+            rejectContextualTransition(from, to, cause, actor);
+        }
+        if (from == PaymentState.UNKNOWN && to == PaymentState.FAILED) {
+            if (isMonotonicProgression(from, to, cause, actor)) {
+                return;
+            }
+            rejectContextualTransition(from, to, cause, actor);
+        }
+        if (from == PaymentState.UNKNOWN && to == PaymentState.CAPTURED) {
+            if (isMonotonicProgression(from, to, cause, actor)) {
+                return;
+            }
+            rejectContextualTransition(from, to, cause, actor);
+        }
+
+        if (cause != null && WEBHOOK_CAUSES.contains(cause)
+                && !PaymentTransitionConstants.ACTOR_WEBHOOK.equals(actor)) {
+            rejectContextualTransition(from, to, cause, actor);
+        }
+        if (PaymentTransitionConstants.ACTOR_WEBHOOK.equals(actor)
+                && !validWebhookCause(from, to, cause)) {
+            rejectContextualTransition(from, to, cause, actor);
+        }
         assertTransition(from, to, cause);
+    }
+
+    private boolean validWebhookCause(PaymentState from, PaymentState to, String cause) {
+        if (from == PaymentState.AUTH_PENDING && to == PaymentState.AUTHORISED) {
+            return PaymentTransitionConstants.CAUSE_WEBHOOK_AUTHORIZATION_APPROVED.equals(cause);
+        }
+        if ((from == PaymentState.AUTH_PENDING || from == PaymentState.UNKNOWN)
+                && to == PaymentState.FAILED) {
+            return (from == PaymentState.AUTH_PENDING
+                    && PaymentTransitionConstants.CAUSE_WEBHOOK_AUTHORIZATION_DECLINED.equals(cause))
+                    || (from == PaymentState.UNKNOWN
+                    && PaymentTransitionConstants.CAUSE_WEBHOOK_AUTH_DECLINED.equals(cause));
+        }
+        if (from == PaymentState.CAPTURE_PENDING && to == PaymentState.CAPTURED) {
+            return PaymentTransitionConstants.CAUSE_WEBHOOK_CAPTURE_SUCCEEDED.equals(cause);
+        }
+        if (from == PaymentState.UNKNOWN && to == PaymentState.CAPTURED) {
+            return PaymentTransitionConstants.CAUSE_WEBHOOK_CAPTURE_CONFIRMED.equals(cause);
+        }
+        if (from == PaymentState.CAPTURE_PENDING && to == PaymentState.AUTHORISED) {
+            return PaymentTransitionConstants.CAUSE_CAPTURE_FAILED.equals(cause);
+        }
+        return false;
+    }
+
+    private void rejectContextualTransition(PaymentState from, PaymentState to, String cause, String actor) {
+        log.warn("Rejected contextual payment state transition from={} to={} cause={} actor={}",
+                from, to, cause, actor);
+        throw new IllegalStateTransitionException(
+                "Transition from " + from + " to " + to + " requires its designated actor and cause"
+        );
     }
 
     /**
@@ -135,6 +204,34 @@ public class PaymentStateMachine {
             return false;
         }
         return incoming.rank() > current.rank();
+    }
+
+    public boolean isMonotonicProgression(
+            PaymentState current,
+            PaymentState incoming,
+            String cause,
+            String actor
+    ) {
+        if (current == PaymentState.CAPTURE_PENDING && incoming == PaymentState.AUTHORISED) {
+            return (PaymentTransitionConstants.ACTOR_CAPTURE_FLOW.equals(actor)
+                    && cause != null && CAPTURE_ROLLBACK_CAUSES.contains(cause))
+                    || (PaymentTransitionConstants.ACTOR_WEBHOOK.equals(actor)
+                    && PaymentTransitionConstants.CAUSE_CAPTURE_FAILED.equals(cause));
+        }
+        if (current == PaymentState.UNKNOWN && incoming == PaymentState.AUTHORISED) {
+            return PaymentTransitionConstants.ACTOR_WEBHOOK.equals(actor)
+                    && (PaymentTransitionConstants.CAUSE_WEBHOOK_AUTHORIZATION_CONFIRMED.equals(cause)
+                    || PaymentTransitionConstants.CAUSE_CAPTURE_FAILED.equals(cause));
+        }
+        if (current == PaymentState.UNKNOWN && incoming == PaymentState.FAILED) {
+            return PaymentTransitionConstants.ACTOR_WEBHOOK.equals(actor)
+                    && PaymentTransitionConstants.CAUSE_WEBHOOK_AUTH_DECLINED.equals(cause);
+        }
+        if (current == PaymentState.UNKNOWN && incoming == PaymentState.CAPTURED) {
+            return PaymentTransitionConstants.ACTOR_WEBHOOK.equals(actor)
+                    && PaymentTransitionConstants.CAUSE_WEBHOOK_CAPTURE_CONFIRMED.equals(cause);
+        }
+        return isMonotonicProgression(current, incoming);
     }
 
     public Map<PaymentState, Set<PaymentState>> transitionTable() {

@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 @Component
@@ -34,17 +35,26 @@ public class WebhookSignatureVerifier {
             List<String> configuredSecrets,
             Duration tolerance
     ) {
+        return verifyAndGetTimestamp(rawBody, signatureHeader, configuredSecrets, tolerance).isPresent();
+    }
+
+    public Optional<Instant> verifyAndGetTimestamp(
+            byte[] rawBody,
+            String signatureHeader,
+            List<String> configuredSecrets,
+            Duration tolerance
+    ) {
         if (rawBody == null || configuredSecrets == null || configuredSecrets.isEmpty()
                 || tolerance == null || tolerance.isNegative()) {
-            return false;
+            return Optional.empty();
         }
         if (configuredSecrets.stream().anyMatch(secret -> secret == null || secret.length() < 32)) {
-            return false;
+            return Optional.empty();
         }
 
         ParsedHeader parsed = parseHeader(signatureHeader);
         if (parsed == null || !withinTolerance(parsed.epochSeconds(), tolerance)) {
-            return false;
+            return Optional.empty();
         }
 
         boolean matched = false;
@@ -54,7 +64,7 @@ public class WebhookSignatureVerifier {
                 matched = MessageDigest.isEqual(expected, candidate) | matched;
             }
         }
-        return matched;
+        return matched ? Optional.of(Instant.ofEpochSecond(parsed.epochSeconds())) : Optional.empty();
     }
 
     private boolean withinTolerance(long epochSeconds, Duration tolerance) {
