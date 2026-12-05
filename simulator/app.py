@@ -1,13 +1,17 @@
 import asyncio
 import hashlib
+import hmac
 import json
 import math
 import os
+from datetime import datetime, timezone
 from statistics import NormalDist
 import uuid
 from typing import Literal
+from urllib.parse import urlsplit
 
-from fastapi import FastAPI, Header, HTTPException, Response
+import httpx
+from fastapi import FastAPI, Header, HTTPException, Query, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -44,6 +48,16 @@ CAPTURE_OUTCOMES: tuple[CaptureOutcome, ...] = (
     "5xx_before_processing",
     "5xx_after_success",
 )
+WebhookEventType = Literal[
+    "authorization.pending",
+    "authorization.approved",
+    "authorization.declined",
+    "capture.pending",
+    "capture.captured",
+    "capture.declined",
+]
+WebhookDeliveryMode = Literal["push", "hold"]
+WebhookEventStatus = Literal["created", "delivered", "failed", "dropped", "held"]
 DECLINE_CODES = ("insufficient_funds", "do_not_honour", "card_expired")
 CAPTURE_DECLINE_CODES = ("authorization_expired", "capture_not_allowed")
 ID_NAMESPACE = uuid.UUID("11111111-2222-3333-4444-555555555555")
@@ -81,6 +95,39 @@ class CaptureOutcomeProbabilities(BaseModel):
         )
 
 
+class WebhookConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+    target_url: str | None = None
+    secret: str | None = Field(
+        default_factory=lambda: os.getenv("SIM_WEBHOOK_SECRET"),
+        min_length=32,
+    )
+    delivery_mode: WebhookDeliveryMode = "hold"
+    pending_events_enabled: bool = False
+    pending_delay_ms: int = Field(default=0, ge=0)
+    result_delay_ms: int = Field(default=0, ge=0)
+    jitter_ms: int = Field(default=0, ge=0)
+    duplicate_probability: float = Field(default=0.0, ge=0, le=1)
+    duplicate_delay_ms: int = Field(default=0, ge=0)
+    drop_probability: float = Field(default=0.0, ge=0, le=1)
+    max_delivery_attempts: int = Field(default=3, ge=1)
+    retry_backoff_ms: int = Field(default=100, ge=0)
+
+    @model_validator(mode="after")
+    def validate_webhook_settings(self):
+        if self.enabled and self.secret is None:
+            raise ValueError("webhooks.secret is required when webhooks are enabled")
+        if self.enabled and self.delivery_mode == "push" and not self.target_url:
+            raise ValueError("webhooks.target_url is required for push delivery")
+        if self.target_url:
+            parsed = urlsplit(self.target_url)
+            if parsed.scheme not in ("http", "https") or not parsed.netloc:
+                raise ValueError("webhooks.target_url must be an absolute HTTP or HTTPS URL")
+        return self
+
+
 class SimulatorConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -99,6 +146,7 @@ class SimulatorConfig(BaseModel):
     capture_outcomes: CaptureOutcomeProbabilities = Field(default_factory=CaptureOutcomeProbabilities)
     forced_capture_scenario: CaptureOutcome | None = None
     status_enquiry_failure_rate: float = Field(default=0.0, ge=0, le=1)
+    webhooks: WebhookConfig = Field(default_factory=WebhookConfig)
 
     @model_validator(mode="after")
     def probabilities_sum_to_one(self):
@@ -136,8 +184,24 @@ class AuthorizationResponse(BaseModel):
 class StoredAuthorization(BaseModel):
     request_hash: str
     amount_minor: int
+    reference: str
+    currency: str
     outcome: Outcome
     response: AuthorizationResponse
+
+
+class WebhookEmitRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: WebhookEventType
+    idempotency_key: str = Field(min_length=1)
+    reference: str = Field(min_length=1)
+    authorization_id: str = Field(min_length=1)
+    capture_id: str | None = None
+    amount_minor: int = Field(gt=0)
+    currency: str = Field(min_length=3, max_length=3)
+    decline_code: str | None = None
+    event_id: str | None = Field(default=None, min_length=1)
 
 
 class CaptureRequest(BaseModel):
@@ -159,6 +223,12 @@ class StoredCaptureRequest(BaseModel):
     response_body: dict[str, str | None] | None
 
 
+class StoredWebhookEvent(BaseModel):
+    event: dict[str, object]
+    body: bytes
+    status: WebhookEventStatus
+
+
 app = FastAPI(title="PayRoute PSP Simulator", version="1.0.0")
 config = SimulatorConfig()
 records: dict[str, StoredAuthorization] = {}
@@ -172,6 +242,13 @@ duplicate_capture_attempts = 0
 capture_requests_received = 0
 outcome_counts = {outcome: 0 for outcome in OUTCOMES}
 capture_outcome_counts = {outcome: 0 for outcome in CAPTURE_OUTCOMES}
+webhook_events: dict[str, StoredWebhookEvent] = {}
+webhook_delivery_tasks: set[asyncio.Task[None]] = set()
+webhook_events_created = 0
+deliveries_attempted = 0
+deliveries_acked = 0
+deliveries_failed = 0
+deliveries_dropped = 0
 test_mode = os.getenv("SIM_TEST_MODE", "false").lower() == "true"
 
 
@@ -187,6 +264,242 @@ def _uniforms(seed: int, key: str) -> tuple[float, float]:
 def _uniform(seed: int, key: str) -> float:
     digest = hashlib.sha256(f"{seed}:{key}".encode("utf-8")).digest()
     return int.from_bytes(digest[0:8], "big") / float(1 << 64)
+
+
+def _webhook_event_id(seed: int, idempotency_key: str, event_type: str) -> str:
+    digest = hashlib.sha256(f"{seed}:{idempotency_key}:{event_type}".encode("utf-8")).hexdigest()
+    return f"evt_{digest[:24]}"
+
+
+def _event_should_drop(event_id: str) -> bool:
+    return _uniform(config.seed, f"{event_id}:drop") < config.webhooks.drop_probability
+
+
+def _event_should_duplicate(event_id: str) -> bool:
+    return _uniform(config.seed, f"{event_id}:duplicate") < config.webhooks.duplicate_probability
+
+
+def _event_delay_ms(event: dict[str, object]) -> int:
+    event_type = str(event["type"])
+    base_delay = (
+        config.webhooks.pending_delay_ms
+        if event_type.endswith(".pending")
+        else config.webhooks.result_delay_ms
+    )
+    if config.webhooks.jitter_ms == 0:
+        return base_delay
+    event_id = str(event["event_id"])
+    jitter_span = config.webhooks.jitter_ms * 2 + 1
+    jitter = int(_uniform(config.seed, f"{event_id}:jitter") * jitter_span)
+    return max(0, base_delay + jitter - config.webhooks.jitter_ms)
+
+
+def _event_body(event: dict[str, object]) -> bytes:
+    return json.dumps(event, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+
+
+def _create_webhook_event(
+    event_type: WebhookEventType,
+    idempotency_key: str,
+    reference: str,
+    authorization_id: str,
+    capture_id: str | None,
+    amount_minor: int,
+    currency: str,
+    decline_code: str | None,
+    *,
+    event_id: str | None = None,
+    force_hold: bool = False,
+    apply_drop: bool = True,
+) -> StoredWebhookEvent | None:
+    global webhook_events_created, deliveries_dropped
+
+    if not force_hold and not config.webhooks.enabled:
+        return None
+    if not config.webhooks.secret:
+        return None
+
+    resolved_event_id = event_id or _webhook_event_id(config.seed, idempotency_key, event_type)
+    existing = webhook_events.get(resolved_event_id)
+    if existing is not None:
+        return existing
+
+    event: dict[str, object] = {
+        "event_id": resolved_event_id,
+        "type": event_type,
+        "created_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "data": {
+            "idempotency_key": idempotency_key,
+            "reference": reference,
+            "authorization_id": authorization_id,
+            "capture_id": capture_id,
+            "amount_minor": amount_minor,
+            "currency": currency,
+            "decline_code": decline_code,
+        },
+    }
+
+    if force_hold:
+        status: WebhookEventStatus = "held"
+    elif apply_drop and _event_should_drop(resolved_event_id):
+        status = "dropped"
+        deliveries_dropped += 1
+    elif config.webhooks.delivery_mode == "hold":
+        status = "held"
+    else:
+        status = "created"
+
+    record = StoredWebhookEvent(event=event, body=_event_body(event), status=status)
+    webhook_events[resolved_event_id] = record
+    webhook_events_created += 1
+    if status == "created":
+        _schedule_webhook_delivery(resolved_event_id)
+    return record
+
+
+def _create_authorization_webhooks(
+    idempotency_key: str,
+    request: AuthorizationRequest,
+    result: AuthorizationResponse,
+) -> None:
+    if not config.webhooks.enabled:
+        return
+    final_type: WebhookEventType = (
+        "authorization.approved" if result.status == "approved" else "authorization.declined"
+    )
+    if config.webhooks.pending_events_enabled:
+        _create_webhook_event(
+            "authorization.pending",
+            idempotency_key,
+            request.reference,
+            result.id,
+            None,
+            request.amount_minor,
+            request.currency,
+            None,
+        )
+    _create_webhook_event(
+        final_type,
+        idempotency_key,
+        request.reference,
+        result.id,
+        None,
+        request.amount_minor,
+        request.currency,
+        result.decline_code,
+    )
+
+
+def _create_capture_webhooks(
+    idempotency_key: str,
+    authorization: StoredAuthorization,
+    request: CaptureRequest,
+    result: CaptureResponse,
+) -> None:
+    if not config.webhooks.enabled:
+        return
+    final_type: WebhookEventType = (
+        "capture.captured" if result.status == "captured" else "capture.declined"
+    )
+    if config.webhooks.pending_events_enabled:
+        _create_webhook_event(
+            "capture.pending",
+            idempotency_key,
+            authorization.reference,
+            authorization.response.id,
+            None,
+            request.amount_minor,
+            authorization.currency,
+            None,
+        )
+    _create_webhook_event(
+        final_type,
+        idempotency_key,
+        authorization.reference,
+        authorization.response.id,
+        result.id if result.status == "captured" else None,
+        request.amount_minor,
+        authorization.currency,
+        result.decline_code,
+    )
+
+
+def _signed_delivery(record: StoredWebhookEvent, timestamp: int | None = None) -> dict[str, object]:
+    secret = config.webhooks.secret
+    if not secret:
+        raise HTTPException(status_code=503, detail="Webhook signing secret is not configured")
+    signed_at = int(datetime.now(timezone.utc).timestamp()) if timestamp is None else timestamp
+    signed_bytes = str(signed_at).encode("ascii") + b"." + record.body
+    signature = hmac.new(secret.encode("utf-8"), signed_bytes, hashlib.sha256).hexdigest()
+    return {
+        "headers": {
+            "Content-Type": "application/json",
+            "X-Sim-Signature": f"t={signed_at},v1={signature}",
+        },
+        "body": record.body.decode("utf-8"),
+    }
+
+
+def _schedule_webhook_delivery(event_id: str) -> None:
+    task = asyncio.create_task(_push_webhook_event(event_id))
+    webhook_delivery_tasks.add(task)
+    task.add_done_callback(webhook_delivery_tasks.discard)
+
+
+async def _post_webhook_delivery(record: StoredWebhookEvent) -> bool:
+    global deliveries_attempted, deliveries_acked, deliveries_failed
+
+    target_url = config.webhooks.target_url
+    if not target_url:
+        deliveries_failed += 1
+        return False
+
+    for attempt in range(config.webhooks.max_delivery_attempts):
+        deliveries_attempted += 1
+        delivery = _signed_delivery(record)
+        try:
+            async with httpx.AsyncClient(timeout=2.0) as client:
+                response = await client.post(
+                    target_url,
+                    content=record.body,
+                    headers=delivery["headers"],
+                )
+            acknowledged = 200 <= response.status_code < 300
+        except httpx.HTTPError:
+            acknowledged = False
+
+        if acknowledged:
+            deliveries_acked += 1
+            return True
+        if attempt + 1 < config.webhooks.max_delivery_attempts:
+            await asyncio.sleep(config.webhooks.retry_backoff_ms / 1000)
+
+    deliveries_failed += 1
+    return False
+
+
+async def _push_webhook_event(event_id: str) -> None:
+    record = webhook_events.get(event_id)
+    if record is None:
+        return
+    await asyncio.sleep(_event_delay_ms(record.event) / 1000)
+    if not await _post_webhook_delivery(record):
+        record.status = "failed"
+        return
+    record.status = "delivered"
+
+    if _event_should_duplicate(event_id):
+        await asyncio.sleep(config.webhooks.duplicate_delay_ms / 1000)
+        await _post_webhook_delivery(record)
+
+
+async def _cancel_webhook_deliveries() -> None:
+    tasks = list(webhook_delivery_tasks)
+    for task in tasks:
+        task.cancel()
+    if tasks:
+        await asyncio.gather(*tasks, return_exceptions=True)
+    webhook_delivery_tasks.clear()
 
 
 def _scenario_for(key: str) -> Outcome:
@@ -342,9 +655,12 @@ async def authorize(
     records[idempotency_key] = StoredAuthorization(
         request_hash=request_hash,
         amount_minor=request.amount_minor,
+        reference=request.reference,
+        currency=request.currency,
         outcome=scenario,
         response=result,
     )
+    _create_authorization_webhooks(idempotency_key, request, result)
 
     if scenario.startswith("timeout_"):
         await asyncio.sleep(delay_ms / 1000)
@@ -427,6 +743,7 @@ async def capture(
         response_body=result.model_dump(mode="json"),
     )
     capture_requests[idempotency_key] = stored_result
+    _create_capture_webhooks(idempotency_key, authorization, request, result)
 
     if scenario in ("timeout_after_success", "5xx_after_success"):
         await asyncio.sleep(delay_ms / 1000)
@@ -468,6 +785,11 @@ async def stats():
         "duplicate_capture_attempts": duplicate_capture_attempts,
         "capture_requests_received": capture_requests_received,
         "capture_per_outcome": dict(capture_outcome_counts),
+        "webhook_events_created": webhook_events_created,
+        "deliveries_attempted": deliveries_attempted,
+        "deliveries_acked": deliveries_acked,
+        "deliveries_failed": deliveries_failed,
+        "deliveries_dropped": deliveries_dropped,
     }
 
 
@@ -483,14 +805,66 @@ async def set_config(value: SimulatorConfig):
     return config
 
 
+@app.get("/sim/webhooks/events")
+async def list_webhook_events():
+    return [
+        {**record.event, "status": record.status}
+        for record in webhook_events.values()
+    ]
+
+
+@app.get("/sim/webhooks/events/{event_id}/delivery")
+async def get_webhook_delivery(event_id: str, timestamp: int | None = Query(default=None)):
+    if timestamp is not None and not test_mode:
+        raise HTTPException(
+            status_code=403,
+            detail="Timestamp override is available only in simulator test mode",
+        )
+    record = webhook_events.get(event_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Webhook event not found")
+    if record.status == "dropped":
+        raise HTTPException(status_code=409, detail="Dropped webhook events are not deliverable")
+    return _signed_delivery(record, timestamp)
+
+
+@app.post("/sim/webhooks/emit")
+async def emit_webhook(request: WebhookEmitRequest):
+    if not test_mode:
+        raise HTTPException(
+            status_code=403,
+            detail="Webhook emission is available only in simulator test mode",
+        )
+    record = _create_webhook_event(
+        request.type,
+        request.idempotency_key,
+        request.reference,
+        request.authorization_id,
+        request.capture_id,
+        request.amount_minor,
+        request.currency,
+        request.decline_code,
+        event_id=request.event_id,
+        force_hold=True,
+        apply_drop=False,
+    )
+    if record is None:
+        raise HTTPException(status_code=503, detail="Webhook signing secret is not configured")
+    return _signed_delivery(record)
+
+
 @app.post("/sim/reset")
 async def reset():
     global config, authorisations_held, requests_received
     global captures_held, duplicate_capture_attempts, capture_requests_received
+    global webhook_events_created, deliveries_attempted, deliveries_acked
+    global deliveries_failed, deliveries_dropped
+    await _cancel_webhook_deliveries()
     records.clear()
     capture_requests.clear()
     capture_status_records.clear()
     capture_key_by_authorization.clear()
+    webhook_events.clear()
     authorisations_held = 0
     requests_received = 0
     captures_held = 0
@@ -500,6 +874,11 @@ async def reset():
         outcome_counts[outcome] = 0
     for outcome in capture_outcome_counts:
         capture_outcome_counts[outcome] = 0
+    webhook_events_created = 0
+    deliveries_attempted = 0
+    deliveries_acked = 0
+    deliveries_failed = 0
+    deliveries_dropped = 0
     config = SimulatorConfig()
     return {"status": "reset"}
 
