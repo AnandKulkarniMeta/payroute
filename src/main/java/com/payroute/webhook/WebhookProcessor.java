@@ -35,6 +35,7 @@ public class WebhookProcessor {
     private final LedgerService ledgerService;
     private final ObjectMapper objectMapper;
     private final Clock clock;
+    private final WebhookProcessingHooks hooks;
 
     public WebhookProcessor(
             JdbcTemplate jdbcTemplate,
@@ -43,7 +44,8 @@ public class WebhookProcessor {
             PaymentStateMachine stateMachine,
             LedgerService ledgerService,
             ObjectMapper objectMapper,
-            Clock clock
+            Clock clock,
+            WebhookProcessingHooks hooks
     ) {
         this.jdbcTemplate = jdbcTemplate;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
@@ -52,6 +54,7 @@ public class WebhookProcessor {
         this.ledgerService = ledgerService;
         this.objectMapper = objectMapper;
         this.clock = clock;
+        this.hooks = hooks;
     }
 
     public String process(
@@ -127,6 +130,8 @@ public class WebhookProcessor {
         if (inserted == 0) {
             return "DUPLICATE";
         }
+
+        hooks.afterEventInserted(event);
 
         if ("APPLIED".equals(decision.outcome())) {
             applyDecision(attempt, decision, processedAt);
@@ -274,6 +279,7 @@ public class WebhookProcessor {
                             )
                     )
             ));
+            hooks.afterLedgerPosted(attempt.intentId());
         }
     }
 
