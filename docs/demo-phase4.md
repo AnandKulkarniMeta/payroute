@@ -13,14 +13,18 @@ delivery behavior, invalid-signature rejection, and mismatch visibility.
 - The database volume is preserved. The script recreates the containers and
   adds uniquely keyed demo records; use a disposable development database if
   you do not want those rows in the local volume.
-- The API host port defaults to 8080. Set `PAYROUTE_PORT` to use another host
-  port; webhook delivery always targets the app's internal port 8080.
+- The `.env.example` host API port is 8090. Set `PAYROUTE_PORT` to use another
+  host port; webhook delivery always targets the app's internal port 8080.
 
 ## Run from Bash
 
 ```bash
-PAYROUTE_PORT=8082 ./scripts/demo-phase4.sh
+PAYROUTE_PORT=8090 ./scripts/demo-phase4.sh
 ```
+
+The output header names the detected Bash environment and the host API port.
+Compose build, pull, and container-progress messages are suppressed; demo
+steps and their `PASS`/`FAIL` results remain visible.
 
 The simulator starts with `SIM_TEST_MODE=true` only while the demo runs, so it
 can create the controlled mismatched event and sign an expired timestamp. The

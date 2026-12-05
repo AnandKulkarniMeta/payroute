@@ -9,7 +9,7 @@ payment but PayRoute did not receive a definite response.
 - Docker Compose, Git for Windows Bash (or another Bash), Python 3, and curl.
 - The project database owner and `payroute_app` credentials configured as in
   `.env.example`.
-- The host port 8080 must be available, or set `PAYROUTE_PORT` to another port.
+- The example host port is 8090; set `PAYROUTE_PORT` to another free port if needed.
 
 The scripts stop and recreate the Compose containers, then run `docker compose
 up --build -d`. They preserve the named PostgreSQL volume and its data, reset
@@ -20,7 +20,7 @@ rows added to the existing volume.
 ## Run from Bash
 
 ```bash
-PAYROUTE_PORT=8082 ./scripts/demo-phase3.sh
+PAYROUTE_PORT=8090 ./scripts/demo-phase3.sh
 ```
 
 ## Run from PowerShell

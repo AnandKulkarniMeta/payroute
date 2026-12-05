@@ -256,7 +256,7 @@ development placeholders, not production secrets.
 | Variable | Local example / default | Purpose |
 | --- | --- | --- |
 | `SPRING_PROFILES_ACTIVE` | `dev` | Enables the development seed profile. Do not use in production. |
-| `PAYROUTE_PORT` | `.env.example` default `8080`; set `8090` if needed | Host port mapped to the fixed app container port `8080`. |
+| `PAYROUTE_PORT` | `.env.example` default `8090` | Host port mapped to the fixed app container port `8080`. |
 | `SIMULATOR_PORT` | `8000` | Host port mapped to simulator port `8000`. |
 | `SIM_TEST_MODE` | `false` | Enables test-only simulator controls when `true`; keep false for normal local use. |
 | `PAYROUTE_DB_URL` | `jdbc:postgresql://postgres:5432/payroute` | Compose-network database URL. |

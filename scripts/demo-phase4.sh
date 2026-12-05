@@ -5,23 +5,26 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 cd "$REPO_ROOT"
 
-load_api_key() {
-    if [[ -n "${PAYROUTE_API_KEY:-}" ]]; then
-        printf '%s' "$PAYROUTE_API_KEY"
-        return
-    fi
+env_value() {
+    local name="$1"
+    local fallback="$2"
+    local value
+    value=$(printenv "$name" 2>/dev/null || true)
     if [[ -f .env ]]; then
-        sed -n 's/^PAYROUTE_API_KEY=//p' .env | tail -n 1
+        if [[ -z "$value" ]]; then
+            value=$(sed -n "s/^${name}=//p" .env | tail -n 1)
+        fi
     fi
+    printf '%s' "${value:-$fallback}"
 }
 
-API_KEY="$(load_api_key)"
+API_KEY="$(env_value PAYROUTE_API_KEY '')"
 if [[ -z "$API_KEY" ]]; then
     printf 'Set PAYROUTE_API_KEY in the environment or .env (see .env.example).\n' >&2
     exit 2
 fi
-APP_PORT="${PAYROUTE_PORT:-8080}"
-SIMULATOR_PORT="${SIMULATOR_PORT:-8000}"
+APP_PORT="$(env_value PAYROUTE_PORT 8090)"
+SIMULATOR_PORT="$(env_value SIMULATOR_PORT 8000)"
 APP_URL="http://localhost:${APP_PORT}"
 SIMULATOR_URL="http://localhost:${SIMULATOR_PORT}"
 APP_INTERNAL_WEBHOOK_URL="http://app:8080/v1/webhooks/simpsp"
@@ -364,14 +367,23 @@ wait_for_health() {
     return 1
 }
 
-printf 'PayRoute Phase 4 demo (host API port %s)\n' "$APP_PORT"
+case "$(uname -s)" in
+    MINGW*|MSYS*) DEMO_SHELL='Git Bash' ;;
+    Linux*)
+        if [[ -n "${WSL_DISTRO_NAME:-}" ]]; then DEMO_SHELL='WSL Bash'; else DEMO_SHELL='Bash'; fi
+        ;;
+    *) DEMO_SHELL='Bash' ;;
+esac
+printf 'Environment: %s, PAYROUTE_PORT=%s\n' "$DEMO_SHELL" "$APP_PORT"
+printf 'PayRoute Phase 4 webhook demo\n'
 printf 'The demo recreates Compose containers and preserves the PostgreSQL volume.\n'
 
 printf '\nStarting a fresh Compose stack in simulator test mode for protected attack demonstrations.\n'
 export SIM_TEST_MODE=true
-docker compose down --remove-orphans
+docker compose down --remove-orphans >/dev/null
 DEMO_STACK_STARTED=true
-docker compose up --build --detach
+docker compose build --quiet
+docker compose up --detach --quiet-pull >/dev/null
 wait_for_health || fail_step 'application and simulator did not become healthy'
 SIM_WEBHOOK_SECRET=$(docker compose exec -T simulator printenv SIM_WEBHOOK_SECRET | tr -d '\r')
 JWT_SECRET=$(docker compose exec -T payroute printenv PAYROUTE_JWT_SECRET | tr -d '\r')

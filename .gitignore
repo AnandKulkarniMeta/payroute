@@ -1,4 +1,7 @@
 target/
+.pytest_cache/
+__pycache__/
+*.py[cod]
 !.mvn/wrapper/maven-wrapper.jar
 .idea/
 *.iml
