@@ -7,10 +7,10 @@ This document records significant engineering decisions, alternatives considered
 ## 2026-12-04 — Phase 0 / Phase 1 Foundation Decisions
 
 ### DD-001: Modular Monolith with Shared PostgreSQL ACID Boundary
-- **Decision:** Build PayRoute as a modular monolith (`api`, `admin`, `intent`, `routing`, `psp`, `webhook`, `ledger`, `outbox`, `resolver`, `common`) backed by a single PostgreSQL 16 database.
+- **Decision:** Build PayRoute as a modular monolith (`api`, `admin`, `intent`, `routing`, `psp`, `webhook`, `ledger`, `common`) backed by a single PostgreSQL 16 database. The outbox and resolver are deferred features, not implemented modules.
 - **Alternatives Considered:** Separate microservices (`intent-service`, `ledger-service`, `psp-gateway`).
 - **Trade-Offs:**
-  - *Pros:* State changes, audit transitions, double-entry ledger postings, and outbox events commit atomically in one local database transaction without sagas or 2PC. Zero internal network latency or serialization overhead.
+  - *Pros:* State changes, audit transitions, webhook event records, and double-entry ledger postings commit atomically in one local database transaction without sagas or 2PC. Zero internal network latency or serialization overhead.
   - *Cons:* All modules share a single deployment unit and database connection pool, requiring strict package boundaries and transaction discipline (never holding DB connections across external PSP HTTP calls).
 
 ### DD-002: All PSP HTTP 5xx Responses Map to `UNKNOWN`
@@ -43,7 +43,7 @@ This document records significant engineering decisions, alternatives considered
   - *Cons:* Later schema migrations can have versions below the already-applied `V1000` dev seed. Only the `dev` profile enables Flyway out-of-order migrations for that upgrade path; `test` and `prod` remain sequential and exclude `classpath:db/dev` (guarded by an automated profile test).
 
 ### DD-006: Per-Module Persistence (`JPA` + `JdbcTemplate`)
-- **Decision:** Use Spring Data JPA for `intent`, `admin`, `webhook`, and `outbox` aggregates (leveraging `@Version` optimistic locking), and `JdbcTemplate` for `idempotency_record` (atomic SQL / unique-constraint handling) and upcoming `ledger`, `resolver` (`SKIP LOCKED`), and `routing` health upserts. Both share Spring's `JpaTransactionManager`.
+- **Decision:** Use Spring Data JPA repositories for payment intents, attempts, merchant records, state transitions, and routing rules. Use `JdbcTemplate` for atomic idempotency writes, confirm/capture settlement, the append-only ledger, webhook processing, and admin webhook-event queries. Both share Spring's transaction manager.
 - **Trade-Offs:**
   - *Pros:* Clean domain modeling where ORM shines, paired with predictable, bulk-friendly, injection-safe SQL where locking or append-only invariants matter.
   - *Cons:* Developers must ensure JPA flushes before `JdbcTemplate` reads/references newly persisted JPA rows within the same transaction.
@@ -127,7 +127,7 @@ separately from the request body.
 ### DD-012: Simulator, Timeout Budget, and Deferred Work
 - **Decision:** The simulator uses deterministic SHA-256-derived values and in-memory state, and runs exactly one Uvicorn worker. The default merchant-facing confirm budget is 5 seconds; connect 1 second + read 3 seconds + 500 ms safety margin must be less than or equal to it. Tests use deadline 2 seconds, connect 500 ms and read 1 second.
 - **Reasoning:** One worker keeps key check/insert atomic within the event loop. The time budget gives clients a documented target and leaves margin after the PSP read timeout.
-- **Trade-Offs:** The confirm deadline is not enforced as a server-side cutoff; clients should set their own timeout above it. Simulator restart clears records and counters. At the end of Phase 2, capture, webhooks, ledger, refunds, outbox, retries, failover, circuit breaker, and the unknown-outcome resolver were deferred to subsequent phases.
+- **Trade-Offs:** The confirm deadline is not enforced as a server-side cutoff; clients should set their own timeout above it. Simulator restart clears records and counters. At the Phase 2 snapshot, capture, webhooks, and ledger were deferred and were implemented in later phases. Refunds, outbox notifications, retries, failover, circuit breaker, and the unknown-outcome resolver remain deferred.
 
 ### DD-013: Ledger Immutability Layers
 - **Decision:** Ledger tables use least-privilege application grants, PostgreSQL foreign keys, and append-only triggers. The application role receives only SELECT and INSERT on ledger tables, so UPDATE, DELETE, and TRUNCATE are denied; foreign keys protect referenced rows; triggers reject owner-level row mutation and supported TRUNCATE statements. Mutable payment tables receive only the additional operations needed by the request flows.
@@ -167,3 +167,62 @@ separately from the request body.
 - **Concurrency:** Confirm and capture retain their two-transaction flow around the PSP call. If a webhook wins the second transaction's conditional update and reaches the exact state the synchronous result would have produced, the flow logs at INFO and returns the persisted state. It does not update the attempt again or post another ledger entry.
 - **Trade-Offs:** A stale or contradictory webhook remains a conflict; only matching final states are treated as a lost race. The broader UNKNOWN resolver and polling behavior remain deferred.
 - **Trade-Offs:** Rejected signature attempts are represented by logs and metrics, not durable event rows. The event table protects against runtime-role mutation, not a database owner or superuser who can change grants or triggers.
+
+## Deferred work and implementation prerequisites
+
+The README roadmap groups the items below into proposed Phases 5–8. None of
+these capabilities is part of the current MVP.
+
+- **Unknown-outcome resolver and PSP status enquiries:** Recover aged pending
+  attempts after process crashes; query only the original PSP with its
+  persisted idempotency key; bound retries, polling frequency, and the
+  unresolved window; use the injected clock; audit every resolution; and
+  prove that concurrent webhooks and resolver results cannot duplicate a
+  capture.
+- **Second PSP:** Define and test a provider-neutral authorization, capture,
+  status, and error-classification contract; keep provider credentials
+  isolated; define provider-specific references and idempotency; and add
+  simulator coverage without weakening the one-capture invariant.
+- **Failover:** Add routing policy only for proven pre-send or otherwise
+  definite failures. Never fail over after a timeout, reset, or any result
+  classified `UNKNOWN`; persist the chosen provider and attempt history.
+- **Circuit breaker:** Track provider health with bounded windows and
+  half-open probes, make state observable, and ensure an open circuit never
+  turns an ambiguous payment into a safe-to-retry result.
+- **Refunds:** Define full/partial refund states, provider idempotency,
+  authorization and capture references, per-intent limits, and immutable
+  compensating ledger entries. A refund must not edit the original capture.
+- **Transactional outbox and merchant notifications:** Add an outbox table
+  written in the same transaction as the payment change, a separately
+  bounded publisher, delivery authentication, event versioning, consumer
+  deduplication, and observable retry behavior.
+- **Manual review queue:** Provide an authenticated OPS workflow with
+  explicit permitted resolutions, reason capture, immutable audit records,
+  and concurrency checks. Operators must not bypass the state machine or
+  ledger service.
+- **Rate limiting:** Define per-merchant and per-endpoint budgets, a
+  distributed limiter suitable for multiple app instances, safe keying,
+  `429` semantics, and metrics that do not expose credentials.
+- **IP allowlisting:** Define per-provider CIDR configuration, trusted proxy
+  handling, IPv4/IPv6 behavior, and deployment-safe updates. Do not treat
+  network location as a replacement for signature verification.
+- **mTLS:** Establish certificate issuance, trust roots, expiry monitoring,
+  rotation and revocation procedures, and separate inbound-provider from
+  outbound-provider trust.
+- **Signing-secret rotation endpoints:** The verifier can accept multiple
+  configured secrets, but runtime secret management is not implemented.
+  Add an authenticated, audited rotation workflow, a defined overlap window,
+  secure secret storage, and removal of retired secrets.
+- **Dead-letter queues:** Define which exhausted failures are retained,
+  secure payload handling, replay authorization, bounded redelivery,
+  deduplication, retention, and operator visibility before adding a queue.
+- **Adaptive/ML routing:** Collect representative and consented data; define
+  offline evaluation and baselines; measure calibration and bias; keep
+  decisions explainable and advisory until independently validated; and
+  retain deterministic routing as a safety fallback.
+
+The following Phase 3 gaps remain intentionally unchanged: the database does
+not enforce the central state-transition table, and `state_transition` has no
+TRUNCATE protection. Application checks are not equivalent to database-level
+enforcement; both protections require separate migrations and owner/runtime
+role tests.

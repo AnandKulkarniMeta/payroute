@@ -1,6 +1,11 @@
 # PayRoute — System Design Document (Phase 0)
 
 > **Honesty & Scope Notice:** PayRoute is a portfolio-grade payment orchestration system built for educational and engineering evaluation. **All Payment Service Providers (PSPs) are simulated by a dedicated PSP simulator built as part of this repository; real PSPs and real payment networks are never called.** Every performance, routing, or resilience claim in this repository will come solely from reproducible, seeded experiments run on documented hardware.
+>
+> **Status:** This is the original target architecture and includes planned
+> components and flows that are not implemented. For the shipped Phase 1–4
+> MVP, current APIs, state transitions, and limitations, use the repository
+> [README](../README.md) and [design decisions](./design-decisions.md).
 
 ---
 
