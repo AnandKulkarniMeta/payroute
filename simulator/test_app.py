@@ -157,7 +157,9 @@ def test_status_enquiry_stats_and_reset():
     body = {"reference": "intent", "amount_minor": 100, "currency": "INR"}
     created = client.post("/v1/authorizations", headers={"Idempotency-Key": "known"}, json=body)
     assert client.get("/v1/authorizations/by-key/known").json() == created.json()
-    assert client.get("/v1/authorizations/by-key/missing").status_code == 404
+    missing = client.get("/v1/authorizations/by-key/missing")
+    assert missing.status_code == 404
+    assert missing.json() == {"code": "not_found"}
     assert client.get("/sim/stats").json()["per_outcome"]["approve"] == 1
     client.post("/sim/reset")
     assert client.get("/sim/stats").json() == {
@@ -174,6 +176,11 @@ def test_status_enquiry_stats_and_reset():
         "deliveries_failed": 0,
         "deliveries_dropped": 0,
     }
+
+
+def test_reset_uses_configured_simulator_seed(monkeypatch):
+    monkeypatch.setenv("SIM_SEED", "8675309")
+    assert simulator._default_config().seed == 8675309
 
 
 def test_status_enquiry_failure_is_deterministic_and_does_not_change_record():
@@ -385,12 +392,29 @@ def test_capture_status_enquiry_and_status_failure():
     capture_response = send_capture(authorization.json()["id"], key="known-capture")
 
     assert client.get("/v1/captures/by-key/known-capture").json() == capture_response.json()
-    assert client.get("/v1/captures/by-key/missing").status_code == 404
+    missing = client.get("/v1/captures/by-key/missing")
+    assert missing.status_code == 404
+    assert missing.json() == {"code": "not_found"}
 
     updated = client.get("/sim/config").json()
     updated["status_enquiry_failure_rate"] = 1.0
     assert client.post("/sim/config", json=updated).status_code == 200
     assert client.get("/v1/captures/by-key/known-capture").status_code == 503
+
+
+def test_capture_before_processing_can_be_resubmitted_with_same_key():
+    authorization = create_authorization()
+    set_config(forced_capture_scenario="timeout_before_processing", fixed_latency_ms=0)
+
+    first = send_capture(authorization.json()["id"], key="retry-same-capture")
+
+    assert first.status_code == 504
+    assert client.get("/v1/captures/by-key/retry-same-capture").json() == {"code": "not_found"}
+    set_config(forced_capture_scenario="capture_success", fixed_latency_ms=0)
+    retry = send_capture(authorization.json()["id"], key="retry-same-capture")
+    assert retry.status_code == 200
+    assert retry.json()["status"] == "captured"
+    assert client.get("/sim/stats").json()["captures_held"] == 1
 
 
 def test_capture_outcome_is_deterministic_across_resets():

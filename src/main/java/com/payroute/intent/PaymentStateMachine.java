@@ -31,6 +31,14 @@ public class PaymentStateMachine {
             PaymentTransitionConstants.CAUSE_WEBHOOK_CAPTURE_SUCCEEDED,
             PaymentTransitionConstants.CAUSE_WEBHOOK_CAPTURE_CONFIRMED
     );
+    private static final Set<String> RESOLVER_CAUSES = Set.of(
+            PaymentTransitionConstants.CAUSE_AUTH_CONFIRMED_BY_RESOLVER,
+            PaymentTransitionConstants.CAUSE_AUTH_DECLINED_BY_RESOLVER,
+            PaymentTransitionConstants.CAUSE_CAPTURE_CONFIRMED_BY_RESOLVER,
+            PaymentTransitionConstants.CAUSE_CAPTURE_DECLINED_BY_RESOLVER,
+            PaymentTransitionConstants.CAUSE_CRASH_RECOVERY_DETECTED,
+            PaymentTransitionConstants.CAUSE_UNRESOLVED_TIMEOUT
+    );
 
     private static final Map<PaymentState, Set<PaymentState>> TRANSITIONS;
 
@@ -155,7 +163,33 @@ public class PaymentStateMachine {
                 && !validWebhookCause(from, to, cause)) {
             rejectContextualTransition(from, to, cause, actor);
         }
+        if (cause != null && RESOLVER_CAUSES.contains(cause)
+                && !PaymentTransitionConstants.ACTOR_RESOLVER.equals(actor)) {
+            rejectContextualTransition(from, to, cause, actor);
+        }
+        if (PaymentTransitionConstants.ACTOR_RESOLVER.equals(actor)
+                && !validResolverCause(from, to, cause)) {
+            rejectContextualTransition(from, to, cause, actor);
+        }
         assertTransition(from, to, cause);
+    }
+
+    private boolean validResolverCause(PaymentState from, PaymentState to, String cause) {
+        return ((from == PaymentState.AUTH_PENDING || from == PaymentState.CAPTURE_PENDING)
+                && to == PaymentState.UNKNOWN
+                && PaymentTransitionConstants.CAUSE_CRASH_RECOVERY_DETECTED.equals(cause))
+                || (from == PaymentState.UNKNOWN && to == PaymentState.AUTHORISED
+                && (PaymentTransitionConstants.CAUSE_AUTH_CONFIRMED_BY_RESOLVER.equals(cause)
+                || PaymentTransitionConstants.CAUSE_CAPTURE_DECLINED_BY_RESOLVER.equals(cause)))
+                || (from == PaymentState.CAPTURE_PENDING && to == PaymentState.AUTHORISED
+                && PaymentTransitionConstants.CAUSE_CAPTURE_DECLINED_BY_RESOLVER.equals(cause))
+                || (from == PaymentState.UNKNOWN && to == PaymentState.FAILED
+                && PaymentTransitionConstants.CAUSE_AUTH_DECLINED_BY_RESOLVER.equals(cause))
+                || ((from == PaymentState.UNKNOWN || from == PaymentState.CAPTURE_PENDING)
+                && to == PaymentState.CAPTURED
+                && PaymentTransitionConstants.CAUSE_CAPTURE_CONFIRMED_BY_RESOLVER.equals(cause))
+                || (from == PaymentState.UNKNOWN && to == PaymentState.MANUAL_REVIEW
+                && PaymentTransitionConstants.CAUSE_UNRESOLVED_TIMEOUT.equals(cause));
     }
 
     private boolean validWebhookCause(PaymentState from, PaymentState to, String cause) {
@@ -216,20 +250,39 @@ public class PaymentStateMachine {
             return (PaymentTransitionConstants.ACTOR_CAPTURE_FLOW.equals(actor)
                     && cause != null && CAPTURE_ROLLBACK_CAUSES.contains(cause))
                     || (PaymentTransitionConstants.ACTOR_WEBHOOK.equals(actor)
-                    && PaymentTransitionConstants.CAUSE_CAPTURE_FAILED.equals(cause));
+                    && PaymentTransitionConstants.CAUSE_CAPTURE_FAILED.equals(cause))
+                    || (PaymentTransitionConstants.ACTOR_RESOLVER.equals(actor)
+                    && PaymentTransitionConstants.CAUSE_CAPTURE_DECLINED_BY_RESOLVER.equals(cause));
         }
         if (current == PaymentState.UNKNOWN && incoming == PaymentState.AUTHORISED) {
-            return PaymentTransitionConstants.ACTOR_WEBHOOK.equals(actor)
+            return (PaymentTransitionConstants.ACTOR_WEBHOOK.equals(actor)
                     && (PaymentTransitionConstants.CAUSE_WEBHOOK_AUTHORIZATION_CONFIRMED.equals(cause)
-                    || PaymentTransitionConstants.CAUSE_CAPTURE_FAILED.equals(cause));
+                    || PaymentTransitionConstants.CAUSE_CAPTURE_FAILED.equals(cause)))
+                    || (PaymentTransitionConstants.ACTOR_RESOLVER.equals(actor)
+                    && (PaymentTransitionConstants.CAUSE_AUTH_CONFIRMED_BY_RESOLVER.equals(cause)
+                    || PaymentTransitionConstants.CAUSE_CAPTURE_DECLINED_BY_RESOLVER.equals(cause)));
         }
         if (current == PaymentState.UNKNOWN && incoming == PaymentState.FAILED) {
             return PaymentTransitionConstants.ACTOR_WEBHOOK.equals(actor)
-                    && PaymentTransitionConstants.CAUSE_WEBHOOK_AUTH_DECLINED.equals(cause);
+                    && PaymentTransitionConstants.CAUSE_WEBHOOK_AUTH_DECLINED.equals(cause)
+                    || PaymentTransitionConstants.ACTOR_RESOLVER.equals(actor)
+                    && PaymentTransitionConstants.CAUSE_AUTH_DECLINED_BY_RESOLVER.equals(cause);
+        }
+        if (current == PaymentState.CAPTURE_PENDING && incoming == PaymentState.CAPTURED) {
+            return (PaymentTransitionConstants.ACTOR_WEBHOOK.equals(actor)
+                    && PaymentTransitionConstants.CAUSE_WEBHOOK_CAPTURE_SUCCEEDED.equals(cause))
+                    || (PaymentTransitionConstants.ACTOR_RESOLVER.equals(actor)
+                    && PaymentTransitionConstants.CAUSE_CAPTURE_CONFIRMED_BY_RESOLVER.equals(cause));
         }
         if (current == PaymentState.UNKNOWN && incoming == PaymentState.CAPTURED) {
-            return PaymentTransitionConstants.ACTOR_WEBHOOK.equals(actor)
-                    && PaymentTransitionConstants.CAUSE_WEBHOOK_CAPTURE_CONFIRMED.equals(cause);
+            return (PaymentTransitionConstants.ACTOR_WEBHOOK.equals(actor)
+                    && PaymentTransitionConstants.CAUSE_WEBHOOK_CAPTURE_CONFIRMED.equals(cause))
+                    || (PaymentTransitionConstants.ACTOR_RESOLVER.equals(actor)
+                    && PaymentTransitionConstants.CAUSE_CAPTURE_CONFIRMED_BY_RESOLVER.equals(cause));
+        }
+        if (current == PaymentState.UNKNOWN && incoming == PaymentState.MANUAL_REVIEW) {
+            return PaymentTransitionConstants.ACTOR_RESOLVER.equals(actor)
+                    && PaymentTransitionConstants.CAUSE_UNRESOLVED_TIMEOUT.equals(cause);
         }
         return isMonotonicProgression(current, incoming);
     }

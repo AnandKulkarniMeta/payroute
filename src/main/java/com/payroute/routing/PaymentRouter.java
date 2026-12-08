@@ -19,14 +19,19 @@ public class PaymentRouter {
     }
 
     public Optional<String> route(PaymentIntentEntity intent) {
+        return routeCandidates(intent).stream().findFirst();
+    }
+
+    public List<String> routeCandidates(PaymentIntentEntity intent) {
         List<RoutingRuleEntity> rules = ruleRepository.findByActiveTrueOrderByPriorityAscIdAsc();
         return rules.stream()
                 .filter(RoutingRuleEntity::isActive)
                 .sorted(Comparator.comparingInt(RoutingRuleEntity::getPriority)
                         .thenComparing(RoutingRuleEntity::getId))
                 .filter(rule -> matches(rule.getMatchCriteria(), intent))
-                .map(rule -> rule.getPspOrder()[0])
-                .findFirst();
+                .findFirst()
+                .map(rule -> List.copyOf(java.util.Arrays.asList(rule.getPspOrder())))
+                .orElseGet(List::of);
     }
 
     private boolean matches(JsonNode criteria, PaymentIntentEntity intent) {

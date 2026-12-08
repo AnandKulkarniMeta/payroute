@@ -101,6 +101,43 @@ class SimPspAdapterTest {
     }
 
     @Test
+    void authorizationEnquiryUsesEncodedOriginalIdempotencyKey() throws Exception {
+        AtomicReference<String> requestMethod = new AtomicReference<>();
+        AtomicReference<String> requestPath = new AtomicReference<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/authorizations/by-key/", exchange -> {
+            requestMethod.set(exchange.getRequestMethod());
+            requestPath.set(exchange.getRequestURI().getRawPath());
+            byte[] body = """
+                    {"id":"auth-1","status":"approved","decline_code":null}
+                    """.strip().getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+        try {
+            PspSimpspProperties properties = new PspSimpspProperties();
+            properties.setBaseUrl(URI.create("http://127.0.0.1:" + server.getAddress().getPort()));
+            properties.setReadTimeout(Duration.ofSeconds(1));
+            SimPspAdapter adapter = new SimPspAdapter(
+                    HttpClient.newHttpClient(),
+                    properties,
+                    new PspOutcomeClassifier(new ObjectMapper())
+            );
+
+            assertThat(adapter.enquireAuthorization("key/with space"))
+                    .isEqualTo(new PspEnquiryResult.AuthorizationFound(new PspResult.Approved("auth-1")));
+            assertThat(requestMethod.get()).isEqualTo("GET");
+            assertThat(requestPath.get())
+                    .isEqualTo("/v1/authorizations/by-key/key%2Fwith%20space");
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     void captureCanonicalRequestBytesAndHashAreStable() {
         CaptureRequest first = new CaptureRequest("psp-auth-1", 250, "capture-key");
         CaptureRequest second = new CaptureRequest("psp-auth-1", 250, "capture-key");

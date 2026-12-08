@@ -21,6 +21,8 @@ class PspTimeoutConfigurationTest {
                 .withPropertyValues(
                         "psp.simpsp.connect-timeout=500ms",
                         "psp.simpsp.read-timeout=1s",
+                        "psp.simpsp2.connect-timeout=500ms",
+                        "psp.simpsp2.read-timeout=1s",
                         "payroute.confirm.deadline=2s"
                 )
                 .run(context -> assertThat(context).hasNotFailed());

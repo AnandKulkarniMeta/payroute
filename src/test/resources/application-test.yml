@@ -23,8 +23,32 @@ payroute:
         secrets:
           - test-only-webhook-secret-for-tests-at-least-32-bytes
         tolerance: 5s
+    simpsp2:
+      webhook:
+        secrets:
+          - test-only-simpsp2-webhook-secret-at-least-32-bytes
+        tolerance: 5s
+    circuit-breaker:
+      window-size: 100
+      minimum-calls: 100
+      failure-rate-threshold: 50
+      open-wait: 500ms
+      half-open-probes: 2
+  resolver:
+    enabled: false
+    poll-interval: 100ms
+    batch-size: 10
+    min-age: 2500ms
+    unresolved-window: 10s
+    lease-duration: 2s
+    backoff-base: 100ms
+    backoff-max: 1s
 
 psp:
   simpsp:
+    connect-timeout: 500ms
+    read-timeout: 1s
+  simpsp2:
+    base-url: http://127.0.0.1:8001
     connect-timeout: 500ms
     read-timeout: 1s

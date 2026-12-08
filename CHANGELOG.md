@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — Phase 5
+
+- Added a second simulator/provider adapter, ordered authorization failover
+  for definite pre-send failures, and provider-specific circuit breakers.
+- Added leased status-enquiry resolution for pending and `UNKNOWN` attempts,
+  safe same-key replay after structured not-found responses, crash recovery,
+  bounded backoff, and manual-review escalation.
+- Added provider-specific signed-webhook configuration and an OPS/ADMIN PSP
+  health endpoint.
+- Added Phase 5 simulator, unit, integration, and demo coverage.
+
 ## 0.1.0-mvp — Phases 1–4
 
 - **Phase 1:** Added the payment-intent API, merchant authentication, PostgreSQL persistence, idempotent intent creation, and the SimPSP simulator.

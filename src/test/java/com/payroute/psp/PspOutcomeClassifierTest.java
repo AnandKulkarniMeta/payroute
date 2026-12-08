@@ -150,6 +150,31 @@ class PspOutcomeClassifierTest {
     }
 
     @Test
+    void classifiesStatusEnquiriesOnlyForStructuredNotFoundAndFinalResults() {
+        assertThat(classifier.classifyEnquiryResponse(
+                404, bytes("{\"code\":\"not_found\"}"), true
+        )).isEqualTo(new PspEnquiryResult.NotFound());
+        assertThat(classifier.classifyEnquiryResponse(
+                404, bytes("{\"detail\":\"Not Found\"}"), true
+        )).isEqualTo(new PspEnquiryResult.Unavailable("unstructured_not_found_response"));
+        assertThat(classifier.classifyEnquiryResponse(
+                404, bytes("not-json"), true
+        )).isEqualTo(new PspEnquiryResult.Unavailable("malformed_not_found_response"));
+        assertThat(classifier.classifyEnquiryResponse(
+                503, new byte[0], true
+        )).isEqualTo(new PspEnquiryResult.Unavailable("http_503"));
+        assertThat(classifier.classifyEnquiryResponse(
+                200, bytes("{\"id\":\"auth-1\",\"status\":\"approved\",\"decline_code\":null}"), true
+        )).isEqualTo(new PspEnquiryResult.AuthorizationFound(new PspResult.Approved("auth-1")));
+        assertThat(classifier.classifyEnquiryResponse(
+                200,
+                bytes("{\"id\":\"capture-1\",\"authorization_id\":\"auth-1\","
+                        + "\"status\":\"captured\",\"decline_code\":null}"),
+                false
+        )).isEqualTo(new PspEnquiryResult.CaptureFound(new CaptureResult.Captured("capture-1")));
+    }
+
+    @Test
     void captureHttpStatusesUseCaptureSpecificOverridesAndPreserveOtherRows() {
         assertThat(classifier.classifyCaptureResponse(404, new byte[0]))
                 .isEqualTo(new CaptureResult.Unknown("capture_authorization_not_found"));

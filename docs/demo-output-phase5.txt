@@ -1,0 +1,81 @@
+PayRoute Phase 5 demo (isolated project: payroute-phase5-demo)
+Using fresh database volume; the normal PayRoute Compose project is untouched.
+ Image payroute-phase5-demo-simulator Building 
+ Image payroute-phase5-demo-simulator2 Building 
+ Image payroute-phase5-demo-payroute Building 
+ Image payroute-phase5-demo-payroute Built 
+ Image payroute-phase5-demo-simulator Built 
+ Image payroute-phase5-demo-simulator2 Built 
+ Network payroute-phase5-demo_default Creating 
+ Network payroute-phase5-demo_default Created 
+ Volume payroute-phase5-demo_payroute_pgdata Creating 
+ Volume payroute-phase5-demo_payroute_pgdata Created 
+ Container payroute-phase5-demo-postgres Creating 
+ Container payroute-phase5-demo-simulator Creating 
+ Container payroute-phase5-demo-simulator2 Creating 
+ Container payroute-phase5-demo-simulator Created 
+ Container payroute-phase5-demo-simulator2 Created 
+ Container payroute-phase5-demo-postgres Created 
+ Container payroute-phase5-demo-app Creating 
+ Container payroute-phase5-demo-app Created 
+ Container payroute-phase5-demo-simulator Starting 
+ Container payroute-phase5-demo-postgres Starting 
+ Container payroute-phase5-demo-simulator2 Starting 
+ Container payroute-phase5-demo-simulator Started 
+ Container payroute-phase5-demo-simulator2 Started 
+ Container payroute-phase5-demo-postgres Started 
+ Container payroute-phase5-demo-postgres Waiting 
+ Container payroute-phase5-demo-simulator Waiting 
+ Container payroute-phase5-demo-simulator2 Waiting 
+ Container payroute-phase5-demo-postgres Healthy 
+ Container payroute-phase5-demo-simulator2 Healthy 
+ Container payroute-phase5-demo-simulator Healthy 
+ Container payroute-phase5-demo-app Starting 
+ Container payroute-phase5-demo-app Started 
+
+Step 1: Resolve a silent authorization by querying the original provider.
+Intent 8ce01160-b7a9-4ffb-a385-953c6736eac8 resolved to AUTHORISED after its webhook was dropped.
+PASS step 1: resolver found the PSP authorization without sending another authorization
+
+Step 2: Replay with the same key only after the provider reports not found.
+Intent ef89d31b-b5c7-4539-9151-f20b0bb9c4a9 resolved to AUTHORISED after a structured not_found and same-key replay.
+PASS step 2: resolver waited through the grace age and safely reused the stored idempotency key
+
+Step 3: Resolve a silent capture and inspect provider health.
+{
+    "providers": [
+        {
+            "psp": "simpsp",
+            "state": "CLOSED",
+            "failureRate": 10.0,
+            "successfulCalls": 9,
+            "failedCalls": 1,
+            "lastStateChange": "2026-12-08T17:36:24.382850173Z"
+        },
+        {
+            "psp": "simpsp2",
+            "state": "CLOSED",
+            "failureRate": -1.0,
+            "successfulCalls": 0,
+            "failedCalls": 0,
+            "lastStateChange": "2026-12-08T17:36:24.383882249Z"
+        }
+    ],
+    "resolverBacklogCounts": {},
+    "oldestUnresolvedAgeSeconds": 0,
+    "failoverCount": 0.0,
+    "resolverOutcomes": {
+        "resolved": 3.0,
+        "not_found_within_grace": 10.0
+    }
+}
+PASS step 3: resolver confirmed the capture, and the OPS health endpoint reported both providers
+
+Step 4: Fail over to provider B after provider A refuses the connection.
+ Container payroute-phase5-demo-simulator Stopping 
+ Container payroute-phase5-demo-simulator Stopped 
+Intent 4b83c2fb-2f90-4c01-a60d-24de598f7352 authorized; attempt providers: simpsp -> simpsp2
+PASS step 4: provider A failed before send and provider B authorized the payment
+
+All Phase 5 demo checks passed.
+Isolated Phase 5 demo containers and database volume removed.

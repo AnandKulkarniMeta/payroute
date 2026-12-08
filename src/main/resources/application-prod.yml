@@ -8,6 +8,13 @@ spring:
     locations: classpath:db/migration
 
 payroute:
+  psp:
+    simpsp:
+      webhook:
+        secrets: ${SIM_WEBHOOK_SECRET}
+    simpsp2:
+      webhook:
+        secrets: ${SIMPSP2_WEBHOOK_SECRET}
   security:
     jwt:
       secret: ${PAYROUTE_JWT_SECRET}

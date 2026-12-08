@@ -2,6 +2,8 @@ package com.payroute.webhook;
 
 import com.payroute.intent.PaymentState;
 import com.payroute.intent.PaymentTransitionConstants;
+import com.payroute.psp.CaptureResult;
+import com.payroute.psp.PspResult;
 import org.springframework.stereotype.Component;
 
 import java.util.Set;
@@ -20,7 +22,6 @@ public class WebhookDecisionEngine {
         if (attempt == null) {
             return Decision.withoutMutation("UNMATCHED", "No attempt matched the idempotency key");
         }
-
         WebhookEventPayload.Data data = event.data();
         if (!attempt.intentId().toString().equals(data.reference())
                 || !attempt.amountMinorEquals(data.amountMinor())
@@ -61,6 +62,99 @@ public class WebhookDecisionEngine {
             case "capture.declined" -> captureNegative(event, attempt);
             default -> Decision.forAttempt("CONFLICT", "Unsupported webhook event type", attempt);
         };
+    }
+
+    public Decision decideResolution(AttemptSnapshot attempt, PspResult result) {
+        String type;
+        String authorizationId;
+        String declineCode = null;
+        if (result instanceof PspResult.Approved approved) {
+            type = "authorization.approved";
+            authorizationId = approved.pspRef();
+        } else if (result instanceof PspResult.Declined declined) {
+            type = "authorization.declined";
+            authorizationId = attempt.pspRef() == null ? "declined" : attempt.pspRef();
+            declineCode = declined.code();
+        } else {
+            return Decision.forAttempt("CONFLICT", "Resolver result is not a final authorization outcome", attempt);
+        }
+        Decision decision = decide(
+                resolutionEvent(attempt, type, authorizationId, null, declineCode),
+                attempt
+        );
+        return withResolverCause(
+                decision,
+                result instanceof PspResult.Approved
+                        ? PaymentTransitionConstants.CAUSE_AUTH_CONFIRMED_BY_RESOLVER
+                        : PaymentTransitionConstants.CAUSE_AUTH_DECLINED_BY_RESOLVER
+        );
+    }
+
+    public Decision decideResolution(AttemptSnapshot attempt, CaptureResult result) {
+        String type;
+        String captureId = null;
+        String declineCode = null;
+        if (result instanceof CaptureResult.Captured captured) {
+            type = "capture.captured";
+            captureId = captured.pspCaptureRef();
+        } else if (result instanceof CaptureResult.Declined declined) {
+            type = "capture.declined";
+            declineCode = declined.code();
+        } else {
+            return Decision.forAttempt("CONFLICT", "Resolver result is not a final capture outcome", attempt);
+        }
+        Decision decision = decide(
+                resolutionEvent(attempt, type, attempt.successfulAuthorizationRef(), captureId, declineCode),
+                attempt
+        );
+        return withResolverCause(
+                decision,
+                result instanceof CaptureResult.Captured
+                        ? PaymentTransitionConstants.CAUSE_CAPTURE_CONFIRMED_BY_RESOLVER
+                        : PaymentTransitionConstants.CAUSE_CAPTURE_DECLINED_BY_RESOLVER
+        );
+    }
+
+    private WebhookEventPayload resolutionEvent(
+            AttemptSnapshot attempt,
+            String type,
+            String authorizationId,
+            String captureId,
+            String declineCode
+    ) {
+        return new WebhookEventPayload(
+                "resolver-" + attempt.attemptId(),
+                type,
+                java.time.Instant.EPOCH.toString(),
+                new WebhookEventPayload.Data(
+                        attempt.idempotencyKey(),
+                        attempt.intentId().toString(),
+                        authorizationId,
+                        captureId,
+                        attempt.amountMinor(),
+                        attempt.currency(),
+                        declineCode
+                )
+        );
+    }
+
+    private Decision withResolverCause(Decision decision, String cause) {
+        if (!"APPLIED".equals(decision.outcome())) {
+            return decision;
+        }
+        return new Decision(
+                decision.outcome(),
+                decision.details(),
+                decision.intentId(),
+                decision.attemptId(),
+                decision.targetIntentState(),
+                decision.targetAttemptState(),
+                decision.pspRef(),
+                decision.errorCode(),
+                decision.attemptOutcome(),
+                decision.failureCode(),
+                cause
+        );
     }
 
     private Decision authorizePositive(WebhookEventPayload event, AttemptSnapshot attempt) {
@@ -182,8 +276,28 @@ public class WebhookDecisionEngine {
             String successfulAuthorizationRef,
             java.util.UUID attemptId,
             java.util.UUID merchantId,
-            long version
+            long version,
+            String idempotencyKey
     ) {
+        public AttemptSnapshot(
+                String requestPsp,
+                String psp,
+                String operation,
+                String attemptState,
+                String pspRef,
+                String currency,
+                long amountMinor,
+                java.util.UUID intentId,
+                PaymentState intentState,
+                String successfulAuthorizationRef,
+                java.util.UUID attemptId,
+                java.util.UUID merchantId,
+                long version
+        ) {
+            this(requestPsp, psp, operation, attemptState, pspRef, currency, amountMinor,
+                    intentId, intentState, successfulAuthorizationRef, attemptId, merchantId, version, "");
+        }
+
         boolean amountMinorEquals(Long value) {
             return value != null && amountMinor == value;
         }

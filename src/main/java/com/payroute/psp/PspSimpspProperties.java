@@ -6,7 +6,7 @@ import java.net.URI;
 import java.time.Duration;
 
 @ConfigurationProperties(prefix = "psp.simpsp")
-public class PspSimpspProperties {
+public class PspSimpspProperties implements PspConnectionProperties {
 
     private URI baseUrl = URI.create("http://localhost:8000");
     private Duration connectTimeout = Duration.ofSeconds(1);

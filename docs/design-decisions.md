@@ -7,7 +7,7 @@ This document records significant engineering decisions, alternatives considered
 ## 2026-12-04 — Phase 0 / Phase 1 Foundation Decisions
 
 ### DD-001: Modular Monolith with Shared PostgreSQL ACID Boundary
-- **Decision:** Build PayRoute as a modular monolith (`api`, `admin`, `intent`, `routing`, `psp`, `webhook`, `ledger`, `common`) backed by a single PostgreSQL 16 database. The outbox and resolver are deferred features, not implemented modules.
+- **Decision:** Build PayRoute as a modular monolith (`api`, `admin`, `intent`, `routing`, `psp`, `webhook`, `ledger`, `common`) backed by a single PostgreSQL 16 database. The resolver is implemented in the `intent` module; the outbox remains deferred.
 - **Alternatives Considered:** Separate microservices (`intent-service`, `ledger-service`, `psp-gateway`).
 - **Trade-Offs:**
   - *Pros:* State changes, audit transitions, webhook event records, and double-entry ledger postings commit atomically in one local database transaction without sagas or 2PC. Zero internal network latency or serialization overhead.
@@ -53,7 +53,7 @@ This document records significant engineering decisions, alternatives considered
 ### DD-007: Two Short Transactions Around a PSP Call
 - **Decision:** `confirm` uses a first short `TransactionTemplate` transaction to conditionally claim a `CREATED` intent, insert its `PENDING` AUTH attempt and audit transitions. It calls the PSP after that transaction has committed. A second short transaction conditionally settles the intent, updates the attempt and records the final transition.
 - **Reasoning:** A database connection/transaction must not be held across network I/O. The conditional state/version update chooses one concurrent caller; the partial unique index on pending AUTH attempts provides an independent database backstop.
-- **Trade-Offs:** A process crash after transaction 1 leaves `AUTH_PENDING` plus a `PENDING` attempt. Further confirms return `409 confirm_in_progress` and do not call a PSP again. Phase 5's resolver is intentionally deferred.
+- **Trade-Offs:** A process crash after transaction 1 leaves `AUTH_PENDING` plus a `PENDING` attempt. Further confirms return `409 confirm_in_progress` and do not call a PSP again; the Phase 5 resolver later recovers such attempts.
 
 ```text
 Merchant       Confirm API               PostgreSQL             SimPSP
@@ -165,30 +165,29 @@ separately from the request body.
 ### DD-019: Scope Webhook State Transitions and Reconcile Settlement Races
 - **Decision:** Webhook transitions record actor `webhook` and named causes. The attempt operation selects the meaning of `UNKNOWN -> AUTHORISED`: `auth_confirmed_by_webhook` resolves authorization, while `capture_failed` rolls a capture back to its authorized state. `CAPTURE_PENDING -> AUTHORISED` remains absent from the general transition table and is allowed only for the existing capture-flow rollback causes or the webhook capture-failure cause.
 - **Concurrency:** Confirm and capture retain their two-transaction flow around the PSP call. If a webhook wins the second transaction's conditional update and reaches the exact state the synchronous result would have produced, the flow logs at INFO and returns the persisted state. It does not update the attempt again or post another ledger entry.
-- **Trade-Offs:** A stale or contradictory webhook remains a conflict; only matching final states are treated as a lost race. The broader UNKNOWN resolver and polling behavior remain deferred.
+- **Trade-Offs:** A stale or contradictory webhook remains a conflict; only matching final states are treated as a lost race.
 - **Trade-Offs:** Rejected signature attempts are represented by logs and metrics, not durable event rows. The event table protects against runtime-role mutation, not a database owner or superuser who can change grants or triggers.
+
+### DD-020: Resolver Checks the Original Provider Before a Same-Key Replay
+- **Decision:** The resolver leases pending/unknown attempts using `FOR UPDATE SKIP LOCKED`, then calls the stored provider's status endpoint with the persisted idempotency key. A final result is reconciled through the same webhook decision/applier path. It resends only after a structured `not_found` response and a minimum-age grace period; malformed or unavailable status responses are never proof that no operation exists.
+- **Crash recovery:** A stale `AUTH_PENDING` or `CAPTURE_PENDING` intent is first moved to `UNKNOWN` with actor `resolver`. Resolution is bounded by an unresolved window; attempts beyond it move to `MANUAL_REVIEW`, which currently has no operator workflow.
+- **Retry safety:** Before same-key authorization or capture resend, the resolver reconstructs the canonical request and compares its hash to the stored request hash. A mismatch blocks the resend. PSP calls occur outside database transactions, and state, attempt, audit, and ledger changes are applied transactionally.
+- **Trade-Offs:** A provider that is unavailable for enquiries can leave an intent `UNKNOWN` until manual review. The resolver is a bounded recovery mechanism, not proof of settlement and not a substitute for provider reconciliation procedures.
+
+### DD-021: Fail Over Authorization Only on a Definite Pre-Send Result
+- **Decision:** The first matching routing rule supplies an ordered provider list. PayRoute may proceed to the next provider only when the current authorization result is `RejectedBeforeSend`, after persisting the rejected attempt. Declines and `UNKNOWN` outcomes do not fail over. Capture remains bound to the provider that authorized the payment.
+- **Trade-Offs:** A definite connection refusal or explicit request rejection can safely use another provider, but stricter classification can lower availability when the true outcome cannot be proven. Every attempt retains its own provider and deterministic idempotency key.
+
+### DD-022: Circuit Breakers Are Per Provider and Do Not Change Outcome Semantics
+- **Decision:** Each provider has an independent count-based breaker with configurable minimum calls, failure threshold, open wait, and half-open probes. Explicit approvals/declines and a definite status `not_found` count as successful provider responses; ambiguous outcomes and unavailable calls count as failures. An open breaker produces a local `RejectedBeforeSend` without making a network call.
+- **Observability:** The OPS/ADMIN PSP health endpoint exposes breaker state, call counts, unresolved backlog, failover count, and resolver outcome counters.
+- **Trade-Offs:** Breakers reduce calls to unhealthy providers but do not establish whether an earlier request was processed. The UNKNOWN resolver still checks the original provider and never treats an open breaker as proof of failure.
 
 ## Deferred work and implementation prerequisites
 
-The README roadmap groups the items below into proposed Phases 5–8. None of
-these capabilities is part of the current MVP.
+The README roadmap groups the remaining items below into proposed Phases 6–8.
+They are not implemented in the current repository.
 
-- **Unknown-outcome resolver and PSP status enquiries:** Recover aged pending
-  attempts after process crashes; query only the original PSP with its
-  persisted idempotency key; bound retries, polling frequency, and the
-  unresolved window; use the injected clock; audit every resolution; and
-  prove that concurrent webhooks and resolver results cannot duplicate a
-  capture.
-- **Second PSP:** Define and test a provider-neutral authorization, capture,
-  status, and error-classification contract; keep provider credentials
-  isolated; define provider-specific references and idempotency; and add
-  simulator coverage without weakening the one-capture invariant.
-- **Failover:** Add routing policy only for proven pre-send or otherwise
-  definite failures. Never fail over after a timeout, reset, or any result
-  classified `UNKNOWN`; persist the chosen provider and attempt history.
-- **Circuit breaker:** Track provider health with bounded windows and
-  half-open probes, make state observable, and ensure an open circuit never
-  turns an ambiguous payment into a safe-to-retry result.
 - **Refunds:** Define full/partial refund states, provider idempotency,
   authorization and capture references, per-intent limits, and immutable
   compensating ledger entries. A refund must not edit the original capture.

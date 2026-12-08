@@ -49,12 +49,36 @@ payroute:
         secrets: ${SIM_WEBHOOK_SECRET:}
         tolerance: ${PAYROUTE_SIMPSP_WEBHOOK_TOLERANCE:300s}
         max-body-size: ${PAYROUTE_SIMPSP_WEBHOOK_MAX_BODY_SIZE:65536}
+    simpsp2:
+      webhook:
+        secrets: ${SIMPSP2_WEBHOOK_SECRET:}
+        tolerance: ${PAYROUTE_SIMPSP2_WEBHOOK_TOLERANCE:300s}
+        max-body-size: ${PAYROUTE_SIMPSP2_WEBHOOK_MAX_BODY_SIZE:65536}
+    circuit-breaker:
+      window-size: ${PAYROUTE_CIRCUIT_BREAKER_WINDOW_SIZE:10}
+      minimum-calls: ${PAYROUTE_CIRCUIT_BREAKER_MINIMUM_CALLS:5}
+      failure-rate-threshold: ${PAYROUTE_CIRCUIT_BREAKER_FAILURE_RATE:50}
+      open-wait: ${PAYROUTE_CIRCUIT_BREAKER_OPEN_WAIT:10s}
+      half-open-probes: ${PAYROUTE_CIRCUIT_BREAKER_HALF_OPEN_PROBES:2}
+  resolver:
+    enabled: ${PAYROUTE_RESOLVER_ENABLED:true}
+    poll-interval: ${PAYROUTE_RESOLVER_POLL_INTERVAL:30s}
+    batch-size: ${PAYROUTE_RESOLVER_BATCH_SIZE:50}
+    min-age: ${PAYROUTE_RESOLVER_MIN_AGE:30s}
+    unresolved-window: ${PAYROUTE_RESOLVER_UNRESOLVED_WINDOW:30m}
+    lease-duration: ${PAYROUTE_RESOLVER_LEASE_DURATION:1m}
+    backoff-base: ${PAYROUTE_RESOLVER_BACKOFF_BASE:2s}
+    backoff-max: ${PAYROUTE_RESOLVER_BACKOFF_MAX:5m}
 
 psp:
   simpsp:
     base-url: ${PAYROUTE_SIMPSP_BASE_URL:http://localhost:8000}
     connect-timeout: ${PAYROUTE_SIMPSP_CONNECT_TIMEOUT:1s}
     read-timeout: ${PAYROUTE_SIMPSP_READ_TIMEOUT:3s}
+  simpsp2:
+    base-url: ${PAYROUTE_SIMPSP2_BASE_URL:http://localhost:8001}
+    connect-timeout: ${PAYROUTE_SIMPSP2_CONNECT_TIMEOUT:1s}
+    read-timeout: ${PAYROUTE_SIMPSP2_READ_TIMEOUT:3s}
 
 springdoc:
   swagger-ui:

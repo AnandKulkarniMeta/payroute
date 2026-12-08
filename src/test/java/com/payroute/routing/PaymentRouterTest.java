@@ -41,6 +41,27 @@ class PaymentRouterTest {
     }
 
     @Test
+    void returnsOrderedCandidatesFromTheFirstMatchingRule() throws Exception {
+        RoutingRuleEntity first = rule(
+                "00000000-0000-0000-0000-000000000001",
+                1,
+                "{}",
+                "simpsp",
+                "simpsp2"
+        );
+        RoutingRuleEntity later = rule(
+                "00000000-0000-0000-0000-000000000002",
+                2,
+                "{}",
+                "ignored"
+        );
+        when(repository.findByActiveTrueOrderByPriorityAscIdAsc()).thenReturn(List.of(first, later));
+
+        assertThat(router.routeCandidates(intent(100, "INR", "UPI", "HDFC")))
+                .containsExactly("simpsp", "simpsp2");
+    }
+
+    @Test
     void appliesInclusiveBoundsAndOptionalMerchantMethodBankCriteria() throws Exception {
         RoutingRuleEntity specific = rule(
                 "00000000-0000-0000-0000-000000000001",
@@ -96,6 +117,22 @@ class PaymentRouterTest {
                 priority,
                 MAPPER.readTree(criteria),
                 new String[]{psp},
+                true
+        );
+    }
+
+    private RoutingRuleEntity rule(
+            String id,
+            int priority,
+            String criteria,
+            String firstPsp,
+            String secondPsp
+    ) throws Exception {
+        return new RoutingRuleEntity(
+                UUID.fromString(id),
+                priority,
+                MAPPER.readTree(criteria),
+                new String[]{firstPsp, secondPsp},
                 true
         );
     }

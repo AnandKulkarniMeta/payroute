@@ -4,10 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.payroute.intent.PaymentState;
 import com.payroute.intent.PaymentStateMachine;
 import com.payroute.intent.PaymentTransitionConstants;
-import com.payroute.ledger.LedgerEntryType;
-import com.payroute.ledger.LedgerService;
-import com.payroute.ledger.LedgerSide;
-import com.payroute.ledger.PostEntryCommand;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -32,7 +28,7 @@ public class WebhookProcessor {
     private final TransactionTemplate transactionTemplate;
     private final WebhookDecisionEngine decisionEngine;
     private final PaymentStateMachine stateMachine;
-    private final LedgerService ledgerService;
+    private final WebhookDecisionApplier decisionApplier;
     private final ObjectMapper objectMapper;
     private final Clock clock;
     private final WebhookProcessingHooks hooks;
@@ -42,7 +38,7 @@ public class WebhookProcessor {
             PlatformTransactionManager transactionManager,
             WebhookDecisionEngine decisionEngine,
             PaymentStateMachine stateMachine,
-            LedgerService ledgerService,
+            WebhookDecisionApplier decisionApplier,
             ObjectMapper objectMapper,
             Clock clock,
             WebhookProcessingHooks hooks
@@ -51,7 +47,7 @@ public class WebhookProcessor {
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.decisionEngine = decisionEngine;
         this.stateMachine = stateMachine;
-        this.ledgerService = ledgerService;
+        this.decisionApplier = decisionApplier;
         this.objectMapper = objectMapper;
         this.clock = clock;
         this.hooks = hooks;
@@ -68,7 +64,7 @@ public class WebhookProcessor {
             try {
                 return transactionTemplate.execute(status ->
                         processOnce(psp, event, rawBody, signatureTimestamp, eventCreatedAt));
-            } catch (StateChangedException exception) {
+            } catch (WebhookDecisionApplier.StateChangedException exception) {
                 if (attempt == MAX_STATE_RETRIES) {
                     throw new WebhookTransactionException(
                             "Payment state changed during webhook processing after bounded retries",
@@ -144,11 +140,11 @@ public class WebhookProcessor {
         return decision.outcome();
     }
 
-    private WebhookDecisionEngine.AttemptSnapshot findAttempt(String psp, String idempotencyKey) {
+    public WebhookDecisionEngine.AttemptSnapshot findAttempt(String psp, String idempotencyKey) {
         List<WebhookDecisionEngine.AttemptSnapshot> attempts = jdbcTemplate.query(
                 """
                 SELECT a.id AS attempt_id, a.intent_id, a.psp, a.operation, a.state AS attempt_state,
-                       a.psp_ref, a.error_code, i.merchant_id, i.amount_minor, i.currency,
+                       a.psp_ref, a.psp_idempotency_key, a.error_code, i.merchant_id, i.amount_minor, i.currency,
                        i.state AS intent_state, i.version,
                        (
                            SELECT auth.psp_ref
@@ -176,7 +172,8 @@ public class WebhookProcessor {
                         resultSet.getString("successful_authorization_ref"),
                         resultSet.getObject("attempt_id", UUID.class),
                         resultSet.getObject("merchant_id", UUID.class),
-                        resultSet.getLong("version")
+                        resultSet.getLong("version"),
+                        resultSet.getString("psp_idempotency_key")
                 ),
                 idempotencyKey
         );
@@ -188,102 +185,7 @@ public class WebhookProcessor {
             WebhookDecisionEngine.Decision decision,
             Instant processedAt
     ) {
-        int intentUpdated;
-        if (decision.targetIntentState() == PaymentState.CAPTURED) {
-            intentUpdated = jdbcTemplate.update(
-                    """
-                    UPDATE payment_intent
-                    SET state = ?, failure_code = ?, captured_attempt_id = ?,
-                        version = version + 1, updated_at = ?
-                    WHERE id = ? AND state = ? AND version = ?
-                    """,
-                    decision.targetIntentState().name(),
-                    decision.failureCode(),
-                    decision.attemptId(),
-                    Timestamp.from(processedAt),
-                    attempt.intentId(),
-                    attempt.intentState().name(),
-                    attempt.version()
-            );
-        } else {
-            intentUpdated = jdbcTemplate.update(
-                    """
-                    UPDATE payment_intent
-                    SET state = ?, failure_code = ?, version = version + 1, updated_at = ?
-                    WHERE id = ? AND state = ? AND version = ?
-                    """,
-                    decision.targetIntentState().name(),
-                    decision.failureCode(),
-                    Timestamp.from(processedAt),
-                    attempt.intentId(),
-                    attempt.intentState().name(),
-                    attempt.version()
-            );
-        }
-        if (intentUpdated != 1) {
-            throw new StateChangedException();
-        }
-
-        int attemptUpdated = jdbcTemplate.update(
-                """
-                UPDATE payment_attempt
-                SET state = ?, psp_ref = ?, error_code = ?, outcome = ?, finished_at = ?
-                WHERE id = ? AND state = ? AND psp_ref IS NOT DISTINCT FROM ?
-                """,
-                decision.targetAttemptState(),
-                decision.pspRef(),
-                decision.errorCode(),
-                decision.attemptOutcome(),
-                Timestamp.from(processedAt),
-                attempt.attemptId(),
-                attempt.attemptState(),
-                attempt.pspRef()
-        );
-        if (attemptUpdated != 1) {
-            throw new StateChangedException();
-        }
-
-        jdbcTemplate.update(
-                """
-                INSERT INTO state_transition (id, intent_id, from_state, to_state, cause, actor, at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                """,
-                UUID.randomUUID(),
-                attempt.intentId(),
-                attempt.intentState().name(),
-                decision.targetIntentState().name(),
-                decision.transitionCause(),
-                PaymentTransitionConstants.ACTOR_WEBHOOK,
-                Timestamp.from(processedAt)
-        );
-
-        if (decision.targetIntentState() == PaymentState.CAPTURED) {
-            ledgerService.post(new PostEntryCommand(
-                    "capture:" + attempt.intentId(),
-                    attempt.intentId(),
-                    LedgerEntryType.CAPTURE,
-                    attempt.currency(),
-                    null,
-                    "capture_succeeded",
-                    null,
-                    List.of(
-                            new PostEntryCommand.Line(
-                                    "PSP_RECEIVABLE:" + attempt.psp() + ":" + attempt.currency(),
-                                    LedgerSide.DEBIT,
-                                    attempt.amountMinor()
-                            ),
-                            new PostEntryCommand.Line(
-                                    "MERCHANT_PAYABLE:" + attempt.merchantId() + ":" + attempt.currency(),
-                                    LedgerSide.CREDIT,
-                                    attempt.amountMinor()
-                            )
-                    )
-            ));
-            hooks.afterLedgerPosted(attempt.intentId());
-        }
-    }
-
-    private static final class StateChangedException extends RuntimeException {
+        decisionApplier.apply(attempt, decision, processedAt, PaymentTransitionConstants.ACTOR_WEBHOOK);
     }
 
     public static final class WebhookTransactionException extends RuntimeException {

@@ -3,9 +3,9 @@
 PayRoute is a payment-orchestration teaching project. It accepts a merchant
 payment request, records each operation before contacting a provider, and
 avoids retrying an ambiguous request where doing so could charge a customer
-twice. The MVP covers Phases 1–4: payment intents, one simulated provider,
-full capture, a double-entry ledger, and signed webhooks that can resolve
-some `UNKNOWN` outcomes.
+twice. Phases 1–5 include payment intents, two simulated providers, safe
+authorization failover, per-provider circuit breakers, full capture, a
+double-entry ledger, signed webhooks, and an UNKNOWN-outcome resolver.
 
 **No real payment network or PSP is called.** SimPSP is an in-memory simulator
 with synthetic data; this is not production payment software.
@@ -17,12 +17,14 @@ flowchart LR
     M[Merchant] -->|REST and API key| API[PayRoute API and authentication]
     OPS[Operations] -->|JWT| Admin[Admin read API]
     API --> Intent[Intent and state machine]
-    Intent --> Routing[Deterministic routing]
-    Intent --> Adapter[SimPSP adapter]
-    Adapter -->|HTTP| Sim[SimPSP simulator]
-    Sim -->|Signed webhook POST| Hook[Webhook endpoint and signature verifier]
+    Intent --> Routing[Ordered provider routing]
+    Intent --> Adapter[SimPSP adapters]
+    Adapter -->|HTTP| Sim[Two independent simulators]
+    Sim -->|Signed webhook POST| Hook[Provider webhook endpoints]
     Hook --> Processor[Webhook decision and transaction processor]
     Processor --> Intent
+    Resolver[Bounded UNKNOWN resolver] -->|Original provider status enquiry| Sim
+    Breaker[Per-provider circuit breakers] --> Adapter
     Intent --> DB[(PostgreSQL 16)]
     Processor --> DB
     Ledger[Append-only capture ledger] --> DB
@@ -31,9 +33,9 @@ flowchart LR
 
 The Java/Spring application is a modular monolith. PostgreSQL is the shared
 transaction boundary for intent state, attempts, audit transitions, webhook
-events, and ledger postings. The app uses the restricted `payroute_app` role;
-Flyway uses the database owner. The Python/FastAPI simulator runs as one
-Uvicorn worker and keeps its records and counters in memory.
+events, resolver leases, and ledger postings. The app uses the restricted
+`payroute_app` role; Flyway uses the database owner. Each Python/FastAPI
+simulator runs as one Uvicorn worker and keeps its records and counters in memory.
 
 ## Payment state machine
 
@@ -224,7 +226,9 @@ Creation requires an `Idempotency-Key`. Confirm and capture use the existing
 intent ID as their idempotency anchor and do not accept a client
 `Idempotency-Key`. Capture is full-amount only. For `UNKNOWN`, poll the
 intent; do not create another intent for the same order or retry the PSP
-operation.
+operation. The resolver checks the original provider first and only replays
+the same idempotency key after that provider explicitly reports not found and
+the configured grace period has elapsed.
 
 ## API reference
 
@@ -234,8 +238,9 @@ operation.
 | `GET /v1/payment-intents/{id}` | `MERCHANT`, `OPS`, `FINANCE`, `ADMIN` | Read state and transition history; merchants are scoped to their own merchant ID. |
 | `POST /v1/payment-intents/{id}/confirm` | `MERCHANT` | Request authorization; `200` for definite result, `202` for `UNKNOWN`, `409` for in-progress/invalid state. |
 | `POST /v1/payment-intents/{id}/capture` | `MERCHANT` | Capture the full authorized amount; `200` for definite result, `202` for `UNKNOWN`, `409` for in-progress/invalid state. |
-| `POST /v1/webhooks/{psp}` | SimPSP HMAC signature | Accept signed provider events; only the SimPSP path is supported. Invalid signature `401`, malformed payload `400`, duplicate/processed event `200`. |
+| `POST /v1/webhooks/{psp}` | Provider HMAC signature | Accept signed events from `simpsp` and `simpsp2`. Invalid signature `401`, malformed payload `400`, duplicate/processed event `200`. |
 | `GET /v1/admin/webhook-events` | `OPS`, `ADMIN` | Newest-first, paginated event history; filters: `outcome`, `intentId`, `from`, `to`, `page`, `size` (1–100). |
+| `GET /v1/admin/psp-health` | `OPS`, `ADMIN` | Provider circuit-breaker state, unresolved backlog, failover count, and resolver outcome counters. |
 
 Merchant authentication uses `X-API-Key`; internal roles use a Bearer JWT.
 Supplying both authentication headers is rejected. The webhook endpoint is
@@ -257,7 +262,9 @@ development placeholders, not production secrets.
 | --- | --- | --- |
 | `SPRING_PROFILES_ACTIVE` | `dev` | Enables the development seed profile. Do not use in production. |
 | `PAYROUTE_PORT` | `.env.example` default `8090` | Host port mapped to the fixed app container port `8080`. |
+| `POSTGRES_PORT` | `5432` | Host port mapped to PostgreSQL port `5432`. |
 | `SIMULATOR_PORT` | `8000` | Host port mapped to simulator port `8000`. |
+| `SIMULATOR2_PORT` | `8001` | Host port mapped to the second simulator's port `8000`. |
 | `SIM_TEST_MODE` | `false` | Enables test-only simulator controls when `true`; keep false for normal local use. |
 | `PAYROUTE_DB_URL` | `jdbc:postgresql://postgres:5432/payroute` | Compose-network database URL. |
 | `PAYROUTE_DB_USER` | `payroute_app` | Restricted runtime database role. |
@@ -272,13 +279,20 @@ development placeholders, not production secrets.
 | `PAYROUTE_SIMPSP_BASE_URL` | `http://simulator:8000` | Simulator URL from the app container. |
 | `PAYROUTE_SIMPSP_CONNECT_TIMEOUT` | `1s` | SimPSP connection timeout. |
 | `PAYROUTE_SIMPSP_READ_TIMEOUT` | `3s` | SimPSP response timeout. Connect + read + 500 ms margin must fit the confirm budget. |
+| `PAYROUTE_SIMPSP2_BASE_URL` | `http://simulator2:8000` | Second provider URL from the app container. |
+| `PAYROUTE_SIMPSP2_CONNECT_TIMEOUT` | `1s` | Second provider connection timeout. |
+| `PAYROUTE_SIMPSP2_READ_TIMEOUT` | `3s` | Second provider response timeout. |
 | `SIM_WEBHOOK_SECRET` | insecure dev placeholder | Shared by the simulator signer and PayRoute verifier; at least 32 characters. |
 | `SIM_WEBHOOK_TARGET_URL` | `http://app:8080/v1/webhooks/simpsp` | Simulator's container-to-container push target; do not use the host port. |
+| `SIMPSP2_WEBHOOK_SECRET` | insecure dev placeholder | Shared by the second simulator signer and PayRoute verifier. |
+| `SIMPSP2_WEBHOOK_TARGET_URL` | `http://app:8080/v1/webhooks/simpsp2` | Second simulator's container-to-container push target. |
 | `PAYROUTE_SIMPSP_WEBHOOK_TOLERANCE` | `300s` | Accepted signature timestamp window. |
 | `PAYROUTE_SIMPSP_WEBHOOK_MAX_BODY_SIZE` | `65536` | Maximum webhook body size in bytes. |
 | `SERVER_PORT` | Fixed to `8080` in Compose | Container-side app port; `PAYROUTE_PORT` changes only the host mapping. |
 
-Webhook config in the simulator also includes `enabled`, `delivery_mode`
+Each webhook secret configured in a simulator must match that provider's
+application verification secret; do not commit a real secret. Webhook config
+in the simulator also includes `enabled`, `delivery_mode`
 (`hold` or `push`), `pending_events_enabled`, pending/result delays, jitter,
 duplicate/drop probabilities, retry count, and retry backoff. The secret
 configured in the simulator must match `SIM_WEBHOOK_SECRET`; do not commit a
@@ -289,9 +303,9 @@ real secret. See the simulator config section in
 
 The Phase 3 demo checks capture accounting, ledger balance, database role
 restrictions, append-only protections, and an ambiguous capture. The Phase 4
-demo exercises signed webhook recovery, duplicates, late informational
-events, dropped deliveries, rejected signatures, mismatch visibility, and
-ledger invariants. Each script checks its own results and exits non-zero on
+demo exercises signed webhook recovery and delivery edge cases. The Phase 5
+demo exercises definite-failure failover, status-enquiry resolution, and
+same-key recovery. Each script checks its own results and exits non-zero on
 failure.
 
 Git Bash or WSL:
@@ -299,6 +313,7 @@ Git Bash or WSL:
 ```bash
 PAYROUTE_PORT=8090 ./scripts/demo-phase3.sh
 PAYROUTE_PORT=8090 ./scripts/demo-phase4.sh
+PAYROUTE_PORT=18090 ./scripts/demo-phase5.sh
 ```
 
 Windows PowerShell launchers (Git for Windows required):
@@ -307,19 +322,22 @@ Windows PowerShell launchers (Git for Windows required):
 $env:PAYROUTE_PORT = '8090'
 .\scripts\demo.ps1
 .\scripts\demo-phase4.ps1
+$env:PAYROUTE_PORT = '18090'
+.\scripts\demo-phase5.ps1
 ```
 
 Both demos preserve the named PostgreSQL volume unless you remove it first.
-The Phase 4 script temporarily enables test-only simulator controls and
-recreates the simulator with those controls disabled on exit. The successful
-Phase 4 run is recorded in [docs/demo-output-phase4.txt](docs/demo-output-phase4.txt);
-step-by-step details are in [docs/demo-phase4.md](docs/demo-phase4.md). The
-Phase 3 walkthrough is in [docs/demo-phase3.md](docs/demo-phase3.md).
+The Phase 4 and Phase 5 scripts temporarily enable test-only simulator
+controls. Phase 5 uses an isolated Compose project and database volume. The
+successful Phase 4 run is recorded in
+[docs/demo-output-phase4.txt](docs/demo-output-phase4.txt); step-by-step
+details are in [docs/demo-phase4.md](docs/demo-phase4.md). The Phase 5
+walkthrough is in [docs/demo-phase5.md](docs/demo-phase5.md).
 
 ## Tests and checks
 
-Run all Java unit, property, PostgreSQL, and simulator-container integration
-tests with Docker running:
+Run all Java unit, property, PostgreSQL, and two-simulator integration tests
+with Docker running:
 
 ```powershell
 .\mvnw.cmd verify
@@ -363,24 +381,26 @@ available at `/swagger-ui.html`.
 ## Design decisions
 
 PayRoute keeps each PSP call outside database transactions, treats timeouts
-and PSP 5xx responses as ambiguous, and uses unique constraints plus
-conditional updates to prevent duplicate work. Only verified webhooks are
-stored; event, state, transition, and capture-ledger effects commit together.
-Money is stored in integer minor units, and the ledger is append-only.
+and PSP 5xx responses as ambiguous, and fails over only when the first
+provider definitely did not receive the authorization. The resolver checks
+the original provider before any same-key replay. Unique constraints and
+conditional updates prevent duplicate work. Money uses integer minor units,
+and the ledger is append-only.
 
 See [docs/design-decisions.md](docs/design-decisions.md) for alternatives,
 trade-offs, operational consequences, and requirements for deferred features.
 
 ## Limitations
 
-- SimPSP is the only provider and is a single-worker, in-memory simulator;
-  its records and counters disappear on restart.
+- Both providers are single-worker, in-memory simulators; their records and
+  counters disappear on restart.
 - The project uses synthetic data and is not connected to real payment
   networks.
-- There is no unknown-outcome resolver or status-enquiry polling yet. A
-  process crash can leave a pending attempt that requires future recovery.
-- No automatic failover, circuit breaker, refund API, settlement, fees,
-  merchant notifications, or adaptive routing is implemented.
+- The resolver uses bounded status enquiries and same-key replays only after
+  a definite not-found response. Unavailable status checks can leave a
+  payment `UNKNOWN` until it reaches `MANUAL_REVIEW`.
+- No refund API, settlement, fees, merchant notifications/outbox, or adaptive
+  routing is implemented. `MANUAL_REVIEW` has no operator workflow yet.
 - HS256 is used for local JWTs; production-grade asymmetric key management,
   key rotation, mTLS, IP allowlisting, and rate limiting are future work.
 - Database-enforced state-transition legality is not implemented, and the
@@ -393,12 +413,11 @@ trade-offs, operational consequences, and requirements for deferred features.
 
 | Phase | Proposed focus |
 | --- | --- |
-| 5 | Recover pending and `UNKNOWN` operations with bounded provider status enquiries, idempotent reconciliation, and audit history. |
-| 6 | Add operator review workflows and reliable merchant-facing notifications through a transactional outbox and replayable delivery process. |
-| 7 | Add a second provider and carefully constrained resilience/security controls: failover only on definite failures, circuit breaking, rate limits, IP policy, mTLS, and audited signing-key rotation. |
-| 8 | Evaluate adaptive/ML routing only after collecting representative data, with offline evaluation, explainability, safety limits, and a deterministic fallback. |
+| 5 | **Built:** second provider, definite-failure authorization failover, per-provider circuit breakers, resolver, and PSP health endpoint. |
+| 6 | **PLANNED:** refunds, transactional outbox notifications, and an operator review workflow. |
+| 7 | **PLANNED:** routing evaluation, measured load tests, and operational hardening. |
+| 8 | **PLANNED:** one advanced feature, selected after evaluation. |
 
-These are future requirements, not implemented features. Refunds and dead-letter
-handling also require explicit domain, ledger, retry, and operational designs;
-see the deferred-work section in
-[docs/design-decisions.md](docs/design-decisions.md).
+The Phase 5 resolver and manual-review state are built; an operator review
+queue is not. Planned features are not implemented. See
+[docs/design-decisions.md](docs/design-decisions.md) for trade-offs.

@@ -1,30 +1,36 @@
 package com.payroute.psp;
 
-import org.springframework.stereotype.Component;
-
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 
-@Component
 public class SimPspAdapter implements PspAdapter {
 
+    private final String pspCode;
     private final HttpClient httpClient;
-    private final PspSimpspProperties properties;
+    private final PspConnectionProperties properties;
     private final PspOutcomeClassifier classifier;
 
     public SimPspAdapter(HttpClient simpspHttpClient,
-                         PspSimpspProperties properties,
+                         PspConnectionProperties properties,
                          PspOutcomeClassifier classifier) {
-        this.httpClient = simpspHttpClient;
+        this("simpsp", simpspHttpClient, properties, classifier);
+    }
+
+    public SimPspAdapter(String pspCode,
+                         HttpClient httpClient,
+                         PspConnectionProperties properties,
+                         PspOutcomeClassifier classifier) {
+        this.pspCode = pspCode;
+        this.httpClient = httpClient;
         this.properties = properties;
         this.classifier = classifier;
     }
 
     @Override
     public String pspCode() {
-        return "simpsp";
+        return pspCode;
     }
 
     @Override
@@ -61,5 +67,36 @@ public class SimPspAdapter implements PspAdapter {
         } catch (Exception exception) {
             return classifier.classifyCaptureException(exception);
         }
+    }
+
+    @Override
+    public PspEnquiryResult enquireAuthorization(String idempotencyKey) {
+        return enquire("/v1/authorizations/by-key/" + encodePathSegment(idempotencyKey), true);
+    }
+
+    @Override
+    public PspEnquiryResult enquireCapture(String idempotencyKey) {
+        return enquire("/v1/captures/by-key/" + encodePathSegment(idempotencyKey), false);
+    }
+
+    private PspEnquiryResult enquire(String path, boolean authorization) {
+        try {
+            HttpRequest request = HttpRequest.newBuilder(properties.getBaseUrl().resolve(path))
+                    .timeout(properties.getReadTimeout())
+                    .GET()
+                    .build();
+            HttpResponse<byte[]> response = httpClient.send(request, HttpResponse.BodyHandlers.ofByteArray());
+            return classifier.classifyEnquiryResponse(response.statusCode(), response.body(), authorization);
+        } catch (Exception exception) {
+            if (exception instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            return new PspEnquiryResult.Unavailable(classifier.classifyEnquiryException(exception));
+        }
+    }
+
+    private String encodePathSegment(String value) {
+        return java.net.URLEncoder.encode(value, java.nio.charset.StandardCharsets.UTF_8)
+                .replace("+", "%20");
     }
 }

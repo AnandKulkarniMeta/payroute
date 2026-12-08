@@ -11,6 +11,7 @@ import com.payroute.psp.CaptureRequest;
 import com.payroute.psp.CaptureResult;
 import com.payroute.psp.PspAdapter;
 import com.payroute.psp.PspAdapterRegistry;
+import com.payroute.psp.PspCircuitBreakers;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.slf4j.Logger;
@@ -36,6 +37,7 @@ public class CapturePaymentService {
     private final StateTransitionRepository transitionRepository;
     private final PaymentStateMachine stateMachine;
     private final PspAdapterRegistry adapterRegistry;
+    private final PspCircuitBreakers circuitBreakers;
     private final CaptureFlowHooks hooks;
     private final JdbcTemplate jdbcTemplate;
     private final LedgerService ledgerService;
@@ -51,6 +53,7 @@ public class CapturePaymentService {
             StateTransitionRepository transitionRepository,
             PaymentStateMachine stateMachine,
             PspAdapterRegistry adapterRegistry,
+            PspCircuitBreakers circuitBreakers,
             CaptureFlowHooks hooks,
             JdbcTemplate jdbcTemplate,
             LedgerService ledgerService,
@@ -62,6 +65,7 @@ public class CapturePaymentService {
         this.transitionRepository = transitionRepository;
         this.stateMachine = stateMachine;
         this.adapterRegistry = adapterRegistry;
+        this.circuitBreakers = circuitBreakers;
         this.hooks = hooks;
         this.jdbcTemplate = jdbcTemplate;
         this.ledgerService = ledgerService;
@@ -79,7 +83,10 @@ public class CapturePaymentService {
         hooks.afterAttemptRecorded(capture.intentId(), capture.attemptId());
         log.info("PSP capture call started intentId={} attemptId={} psp={}",
                 capture.intentId(), capture.attemptId(), capture.psp());
-        CaptureResult result = capture.adapter().capture(capture.request());
+        CaptureResult result = circuitBreakers.capture(
+                capture.psp(),
+                () -> capture.adapter().capture(capture.request())
+        ).result();
         log.info("PSP capture result classified intentId={} attemptId={} outcome={}",
                 capture.intentId(), capture.attemptId(), result.getClass().getSimpleName());
 
@@ -241,7 +248,7 @@ public class CapturePaymentService {
 
         if (result instanceof CaptureResult.Captured) {
             ledgerService.post(new PostEntryCommand(
-                    "payroute-" + capture.intentId() + "-capture-ledger",
+                    "capture:" + capture.intentId(),
                     capture.intentId(),
                     LedgerEntryType.CAPTURE,
                     capture.currency(),

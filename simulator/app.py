@@ -232,7 +232,13 @@ class StoredWebhookEvent(BaseModel):
 
 
 app = FastAPI(title="PayRoute PSP Simulator", version="1.0.0")
-config = SimulatorConfig()
+
+
+def _default_config() -> SimulatorConfig:
+    return SimulatorConfig(seed=int(os.getenv("SIM_SEED", "1")))
+
+
+config = _default_config()
 records: dict[str, StoredAuthorization] = {}
 capture_requests: dict[str, StoredCaptureRequest] = {}
 capture_status_records: dict[str, CaptureResponse] = {}
@@ -719,11 +725,6 @@ async def capture(
 
     if scenario in ("timeout_before_processing", "5xx_before_processing"):
         status_code = 504 if scenario == "timeout_before_processing" else 503
-        capture_requests[idempotency_key] = StoredCaptureRequest(
-            request_hash=request_hash,
-            response_status=status_code,
-            response_body=None,
-        )
         await asyncio.sleep(delay_ms / 1000)
         return Response(status_code=status_code)
 
@@ -762,7 +763,7 @@ async def get_authorization_by_key(key: str):
         raise HTTPException(status_code=503, detail="Status enquiry temporarily unavailable")
     record = records.get(key)
     if record is None:
-        raise HTTPException(status_code=404, detail="Authorization not found")
+        return JSONResponse(status_code=404, content={"code": "not_found"})
     return record.response
 
 
@@ -773,7 +774,7 @@ async def get_capture_by_key(key: str):
         raise HTTPException(status_code=503, detail="Status enquiry temporarily unavailable")
     record = capture_status_records.get(key)
     if record is None:
-        raise HTTPException(status_code=404, detail="Capture not found")
+        return JSONResponse(status_code=404, content={"code": "not_found"})
     return record
 
 
@@ -881,7 +882,7 @@ async def reset():
     deliveries_acked = 0
     deliveries_failed = 0
     deliveries_dropped = 0
-    config = SimulatorConfig()
+    config = _default_config()
     return {"status": "reset"}
 
 

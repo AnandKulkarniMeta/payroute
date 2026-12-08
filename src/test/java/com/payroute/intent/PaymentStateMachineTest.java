@@ -193,6 +193,43 @@ class PaymentStateMachineTest {
     }
 
     @Test
+    void resolverTransitionsRequireResolverActorAndMatchingCause() {
+        List<Transition> resolverTransitions = List.of(
+                new Transition(PaymentState.AUTH_PENDING, PaymentState.UNKNOWN,
+                        PaymentTransitionConstants.CAUSE_CRASH_RECOVERY_DETECTED),
+                new Transition(PaymentState.UNKNOWN, PaymentState.AUTHORISED,
+                        PaymentTransitionConstants.CAUSE_AUTH_CONFIRMED_BY_RESOLVER),
+                new Transition(PaymentState.UNKNOWN, PaymentState.FAILED,
+                        PaymentTransitionConstants.CAUSE_AUTH_DECLINED_BY_RESOLVER),
+                new Transition(PaymentState.CAPTURE_PENDING, PaymentState.AUTHORISED,
+                        PaymentTransitionConstants.CAUSE_CAPTURE_DECLINED_BY_RESOLVER),
+                new Transition(PaymentState.UNKNOWN, PaymentState.AUTHORISED,
+                        PaymentTransitionConstants.CAUSE_CAPTURE_DECLINED_BY_RESOLVER),
+                new Transition(PaymentState.CAPTURE_PENDING, PaymentState.CAPTURED,
+                        PaymentTransitionConstants.CAUSE_CAPTURE_CONFIRMED_BY_RESOLVER),
+                new Transition(PaymentState.UNKNOWN, PaymentState.CAPTURED,
+                        PaymentTransitionConstants.CAUSE_CAPTURE_CONFIRMED_BY_RESOLVER),
+                new Transition(PaymentState.UNKNOWN, PaymentState.MANUAL_REVIEW,
+                        PaymentTransitionConstants.CAUSE_UNRESOLVED_TIMEOUT)
+        );
+
+        for (Transition transition : resolverTransitions) {
+            assertThatCode(() -> stateMachine.assertTransition(
+                    transition.from(),
+                    transition.to(),
+                    transition.cause(),
+                    PaymentTransitionConstants.ACTOR_RESOLVER
+            )).doesNotThrowAnyException();
+            assertThatThrownBy(() -> stateMachine.assertTransition(
+                    transition.from(),
+                    transition.to(),
+                    transition.cause(),
+                    PaymentTransitionConstants.ACTOR_WEBHOOK
+            )).isInstanceOf(IllegalStateTransitionException.class);
+        }
+    }
+
+    @Test
     void monotonicRankRuleBlocksRegressionsAndNonMonotonicEvents() {
         // Valid forward async/webhook progressions
         assertThat(stateMachine.isMonotonicProgression(PaymentState.CREATED, PaymentState.ROUTED)).isTrue();

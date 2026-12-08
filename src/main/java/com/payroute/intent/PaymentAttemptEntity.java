@@ -51,6 +51,18 @@ public class PaymentAttemptEntity {
     @Column(name = "error_code")
     private String errorCode;
 
+    @Column(name = "resolution_count", nullable = false)
+    private int resolutionCount;
+
+    @Column(name = "next_resolution_at")
+    private Instant nextResolutionAt;
+
+    @Column(name = "lease_until")
+    private Instant leaseUntil;
+
+    @Column(name = "last_resolution_at")
+    private Instant lastResolutionAt;
+
     protected PaymentAttemptEntity() {
     }
 
@@ -124,6 +136,22 @@ public class PaymentAttemptEntity {
 
     public String getErrorCode() {
         return errorCode;
+    }
+
+    public int getResolutionCount() {
+        return resolutionCount;
+    }
+
+    public Instant getNextResolutionAt() {
+        return nextResolutionAt;
+    }
+
+    public Instant getLeaseUntil() {
+        return leaseUntil;
+    }
+
+    public Instant getLastResolutionAt() {
+        return lastResolutionAt;
     }
 
     void complete(String state, String pspRef, String errorCode, String outcome, Instant finishedAt) {

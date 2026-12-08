@@ -1,6 +1,9 @@
 package com.payroute.webhook;
 
 import com.payroute.intent.PaymentState;
+import com.payroute.intent.PaymentTransitionConstants;
+import com.payroute.psp.CaptureResult;
+import com.payroute.psp.PspResult;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -86,6 +89,34 @@ class WebhookDecisionEngineTest {
 
         assertThat(decisionEngine.decide(event("authorization.approved"), authorized).outcome())
                 .isEqualTo("ALREADY_APPLIED");
+    }
+
+    @Test
+    void resolverDecisionsUseResolverCausesForFinalAuthorizationAndCaptureResults() {
+        WebhookDecisionEngine.AttemptSnapshot authorization = attempt(
+                "AUTH", "UNKNOWN", PaymentState.UNKNOWN
+        );
+        authorization = new WebhookDecisionEngine.AttemptSnapshot(
+                authorization.requestPsp(), authorization.psp(), authorization.operation(),
+                authorization.attemptState(), authorization.pspRef(), authorization.currency(),
+                authorization.amountMinor(), authorization.intentId(), authorization.intentState(),
+                authorization.successfulAuthorizationRef(), authorization.attemptId(),
+                authorization.merchantId(), authorization.version(), "auth-key"
+        );
+        assertThat(decisionEngine.decideResolution(
+                authorization,
+                new PspResult.Approved("auth-1")
+        ).transitionCause()).isEqualTo(PaymentTransitionConstants.CAUSE_AUTH_CONFIRMED_BY_RESOLVER);
+
+        WebhookDecisionEngine.AttemptSnapshot capture = new WebhookDecisionEngine.AttemptSnapshot(
+                "simpsp2", "simpsp2", "CAPTURE", "UNKNOWN", null, "INR",
+                1500, INTENT_ID, PaymentState.UNKNOWN, "auth-1",
+                ATTEMPT_ID, MERCHANT_ID, 4, "capture-key"
+        );
+        assertThat(decisionEngine.decideResolution(
+                capture,
+                new CaptureResult.Captured("capture-1")
+        ).transitionCause()).isEqualTo(PaymentTransitionConstants.CAUSE_CAPTURE_CONFIRMED_BY_RESOLVER);
     }
 
     private String expectedOutcome(

@@ -53,6 +53,50 @@ public class PspOutcomeClassifier {
         return asCaptureResult(classifyExceptionOutcome(exception));
     }
 
+    public PspEnquiryResult classifyEnquiryResponse(int status, byte[] body, boolean authorization) {
+        if (status == 404) {
+            try {
+                JsonNode json = objectMapper.readTree(body);
+                if (json != null && json.isObject()
+                        && json.size() == 1
+                        && json.has("code")
+                        && "not_found".equals(json.get("code").textValue())) {
+                    return new PspEnquiryResult.NotFound();
+                }
+            } catch (IOException | RuntimeException exception) {
+                return new PspEnquiryResult.Unavailable("malformed_not_found_response");
+            }
+            return new PspEnquiryResult.Unavailable("unstructured_not_found_response");
+        }
+        if (status != 200) {
+            return new PspEnquiryResult.Unavailable("http_" + status);
+        }
+        Classification classification = classifyResponse(
+                status,
+                body,
+                authorization ? PspOperation.AUTH : PspOperation.CAPTURE
+        );
+        if (authorization) {
+            PspResult result = asAuthorizationResult(classification);
+            return result instanceof PspResult.Approved || result instanceof PspResult.Declined
+                    ? new PspEnquiryResult.AuthorizationFound(result)
+                    : new PspEnquiryResult.Unavailable("malformed_status_response");
+        }
+        CaptureResult result = asCaptureResult(classification);
+        return result instanceof CaptureResult.Captured || result instanceof CaptureResult.Declined
+                ? new PspEnquiryResult.CaptureFound(result)
+                : new PspEnquiryResult.Unavailable("malformed_status_response");
+    }
+
+    public String classifyEnquiryException(Exception exception) {
+        if (hasCause(exception, HttpTimeoutException.class)
+                || hasCause(exception, IOException.class)
+                || hasCause(exception, InterruptedException.class)) {
+            return "connection_unavailable";
+        }
+        return "unexpected_error";
+    }
+
     PspResult classifyException(Exception exception) {
         return asAuthorizationResult(classifyExceptionOutcome(exception));
     }

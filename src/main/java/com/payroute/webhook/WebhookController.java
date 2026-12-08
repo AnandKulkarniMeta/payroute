@@ -43,20 +43,20 @@ public class WebhookController {
     );
 
     private final WebhookSignatureVerifier signatureVerifier;
-    private final WebhookProperties properties;
+    private final WebhookPropertiesRegistry propertiesRegistry;
     private final ObjectMapper objectMapper;
     private final WebhookProcessor webhookProcessor;
     private final WebhookMetrics metrics;
 
     public WebhookController(
             WebhookSignatureVerifier signatureVerifier,
-            WebhookProperties properties,
+            WebhookPropertiesRegistry propertiesRegistry,
             ObjectMapper objectMapper,
             WebhookProcessor webhookProcessor,
             WebhookMetrics metrics
     ) {
         this.signatureVerifier = signatureVerifier;
-        this.properties = properties;
+        this.propertiesRegistry = propertiesRegistry;
         this.objectMapper = objectMapper;
         this.webhookProcessor = webhookProcessor;
         this.metrics = metrics;
@@ -68,15 +68,16 @@ public class WebhookController {
             @RequestHeader(name = "X-Sim-Signature", required = false) String signature,
             @RequestBody(required = false) byte[] rawBody
     ) {
-        if (!"simpsp".equals(psp)) {
+        Optional<WebhookPropertiesRegistry.WebhookConfig> properties = propertiesRegistry.find(psp);
+        if (properties.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
 
         Optional<Instant> signatureTimestamp = signatureVerifier.verifyAndGetTimestamp(
                 rawBody,
                 signature,
-                properties.getSecrets(),
-                properties.getTolerance()
+                properties.get().secrets(),
+                properties.get().tolerance()
         );
         if (signatureTimestamp.isEmpty()) {
             metrics.rejected("signature");

@@ -9,7 +9,7 @@ services:
       POSTGRES_PASSWORD: ${PAYROUTE_FLYWAY_DB_PASSWORD:-payroute_dev_password}
       PAYROUTE_APP_DB_PASSWORD: ${PAYROUTE_APP_DB_PASSWORD:-payroute_app_dev_password}
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - payroute_pgdata:/var/lib/postgresql/data
       - ./docker/postgres/init/01-create-app-role.sh:/docker-entrypoint-initdb.d/01-create-app-role.sh:ro
@@ -41,6 +41,28 @@ services:
       timeout: 3s
       retries: 10
 
+  simulator2:
+    build:
+      context: ./simulator
+      dockerfile: Dockerfile
+    container_name: payroute-simulator2
+    environment:
+      SIM_TEST_MODE: ${SIM_TEST_MODE:-false}
+      SIM_WEBHOOK_SECRET: ${SIMPSP2_WEBHOOK_SECRET:-dev-only-insecure-simpsp2-webhook-secret-change-in-production-32bytes!}
+      SIM_WEBHOOK_TARGET_URL: ${SIMPSP2_WEBHOOK_TARGET_URL:-http://app:8080/v1/webhooks/simpsp2}
+      SIM_SEED: ${SIMPSP2_SEED:-8675309}
+    ports:
+      - "${SIMULATOR2_PORT:-8001}:8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   payroute:
     build:
       context: .
@@ -50,6 +72,8 @@ services:
       postgres:
         condition: service_healthy
       simulator:
+        condition: service_healthy
+      simulator2:
         condition: service_healthy
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
@@ -64,12 +88,31 @@ services:
       PAYROUTE_JWT_ISSUER: ${PAYROUTE_JWT_ISSUER:-payroute-local}
       # Insecure, dev only fallback; must match the simulator's signing secret.
       SIM_WEBHOOK_SECRET: ${SIM_WEBHOOK_SECRET:-dev-only-insecure-sim-webhook-secret-change-in-production-32bytes!}
+      SIMPSP2_WEBHOOK_SECRET: ${SIMPSP2_WEBHOOK_SECRET:-dev-only-insecure-simpsp2-webhook-secret-change-in-production-32bytes!}
       PAYROUTE_SIMPSP_BASE_URL: ${PAYROUTE_SIMPSP_BASE_URL:-http://simulator:8000}
+      PAYROUTE_SIMPSP2_BASE_URL: ${PAYROUTE_SIMPSP2_BASE_URL:-http://simulator2:8000}
       PAYROUTE_CONFIRM_DEADLINE: ${PAYROUTE_CONFIRM_DEADLINE:-5s}
       PAYROUTE_SIMPSP_CONNECT_TIMEOUT: ${PAYROUTE_SIMPSP_CONNECT_TIMEOUT:-1s}
       PAYROUTE_SIMPSP_READ_TIMEOUT: ${PAYROUTE_SIMPSP_READ_TIMEOUT:-3s}
+      PAYROUTE_SIMPSP2_CONNECT_TIMEOUT: ${PAYROUTE_SIMPSP2_CONNECT_TIMEOUT:-1s}
+      PAYROUTE_SIMPSP2_READ_TIMEOUT: ${PAYROUTE_SIMPSP2_READ_TIMEOUT:-3s}
       PAYROUTE_SIMPSP_WEBHOOK_TOLERANCE: ${PAYROUTE_SIMPSP_WEBHOOK_TOLERANCE:-300s}
       PAYROUTE_SIMPSP_WEBHOOK_MAX_BODY_SIZE: ${PAYROUTE_SIMPSP_WEBHOOK_MAX_BODY_SIZE:-65536}
+      PAYROUTE_SIMPSP2_WEBHOOK_TOLERANCE: ${PAYROUTE_SIMPSP2_WEBHOOK_TOLERANCE:-300s}
+      PAYROUTE_SIMPSP2_WEBHOOK_MAX_BODY_SIZE: ${PAYROUTE_SIMPSP2_WEBHOOK_MAX_BODY_SIZE:-65536}
+      PAYROUTE_RESOLVER_ENABLED: ${PAYROUTE_RESOLVER_ENABLED:-true}
+      PAYROUTE_RESOLVER_POLL_INTERVAL: ${PAYROUTE_RESOLVER_POLL_INTERVAL:-30s}
+      PAYROUTE_RESOLVER_BATCH_SIZE: ${PAYROUTE_RESOLVER_BATCH_SIZE:-50}
+      PAYROUTE_RESOLVER_MIN_AGE: ${PAYROUTE_RESOLVER_MIN_AGE:-30s}
+      PAYROUTE_RESOLVER_UNRESOLVED_WINDOW: ${PAYROUTE_RESOLVER_UNRESOLVED_WINDOW:-30m}
+      PAYROUTE_RESOLVER_LEASE_DURATION: ${PAYROUTE_RESOLVER_LEASE_DURATION:-1m}
+      PAYROUTE_RESOLVER_BACKOFF_BASE: ${PAYROUTE_RESOLVER_BACKOFF_BASE:-2s}
+      PAYROUTE_RESOLVER_BACKOFF_MAX: ${PAYROUTE_RESOLVER_BACKOFF_MAX:-5m}
+      PAYROUTE_CIRCUIT_BREAKER_WINDOW_SIZE: ${PAYROUTE_CIRCUIT_BREAKER_WINDOW_SIZE:-10}
+      PAYROUTE_CIRCUIT_BREAKER_MINIMUM_CALLS: ${PAYROUTE_CIRCUIT_BREAKER_MINIMUM_CALLS:-5}
+      PAYROUTE_CIRCUIT_BREAKER_FAILURE_RATE: ${PAYROUTE_CIRCUIT_BREAKER_FAILURE_RATE:-50}
+      PAYROUTE_CIRCUIT_BREAKER_OPEN_WAIT: ${PAYROUTE_CIRCUIT_BREAKER_OPEN_WAIT:-10s}
+      PAYROUTE_CIRCUIT_BREAKER_HALF_OPEN_PROBES: ${PAYROUTE_CIRCUIT_BREAKER_HALF_OPEN_PROBES:-2}
     ports:
       - "${PAYROUTE_PORT:-8090}:8080"
     networks:

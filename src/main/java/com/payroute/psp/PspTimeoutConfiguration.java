@@ -9,7 +9,11 @@ import java.time.Duration;
 import java.util.Objects;
 
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties({PspSimpspProperties.class, ConfirmDeadlineProperties.class})
+@EnableConfigurationProperties({
+        PspSimpspProperties.class,
+        PspSimpsp2Properties.class,
+        ConfirmDeadlineProperties.class
+})
 public class PspTimeoutConfiguration {
 
     private static final Duration SAFETY_MARGIN = Duration.ofMillis(500);
@@ -24,16 +28,35 @@ public class PspTimeoutConfiguration {
                 .build();
     }
 
+    @Bean
+    HttpClient simpsp2HttpClient(PspSimpsp2Properties psp, ConfirmDeadlineProperties confirm) {
+        validateBaseUrl(psp.getBaseUrl());
+        validateTimeoutBudget(psp.getConnectTimeout(), psp.getReadTimeout(), confirm.getDeadline(), "psp.simpsp2");
+        return HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(Objects.requireNonNull(psp.getConnectTimeout(), "psp.simpsp2.connect-timeout"))
+                .build();
+    }
+
     static void validateTimeoutBudget(PspSimpspProperties psp, ConfirmDeadlineProperties confirm) {
-        Duration connect = Objects.requireNonNull(psp.getConnectTimeout(), "psp.simpsp.connect-timeout");
-        Duration read = Objects.requireNonNull(psp.getReadTimeout(), "psp.simpsp.read-timeout");
-        Duration deadline = Objects.requireNonNull(confirm.getDeadline(), "payroute.confirm.deadline");
+        validateTimeoutBudget(psp.getConnectTimeout(), psp.getReadTimeout(), confirm.getDeadline(), "psp.simpsp");
+    }
+
+    private static void validateTimeoutBudget(
+            Duration connectTimeout,
+            Duration readTimeout,
+            Duration confirmDeadline,
+            String prefix
+    ) {
+        Duration connect = Objects.requireNonNull(connectTimeout, prefix + ".connect-timeout");
+        Duration read = Objects.requireNonNull(readTimeout, prefix + ".read-timeout");
+        Duration deadline = Objects.requireNonNull(confirmDeadline, "payroute.confirm.deadline");
         if (connect.isNegative() || connect.isZero() || read.isNegative() || read.isZero()
                 || deadline.isNegative() || deadline.isZero()
                 || connect.plus(read).plus(SAFETY_MARGIN).compareTo(deadline) > 0) {
             throw new IllegalStateException(
-                    "Invalid PSP timeout budget: psp.simpsp.connect-timeout=" + connect
-                            + ", psp.simpsp.read-timeout=" + read
+                    "Invalid PSP timeout budget: " + prefix + ".connect-timeout=" + connect
+                            + ", " + prefix + ".read-timeout=" + read
                             + ", payroute.confirm.deadline=" + deadline
                             + "; connect + read + 500ms must be <= deadline"
             );

@@ -23,18 +23,18 @@ import java.nio.charset.StandardCharsets;
 @Order(Ordered.HIGHEST_PRECEDENCE + 20)
 public class WebhookRequestSizeFilter extends OncePerRequestFilter {
 
-    private final WebhookProperties properties;
+    private final WebhookPropertiesRegistry propertiesRegistry;
     private final WebhookMetrics metrics;
 
-    public WebhookRequestSizeFilter(WebhookProperties properties, WebhookMetrics metrics) {
-        this.properties = properties;
+    public WebhookRequestSizeFilter(WebhookPropertiesRegistry propertiesRegistry, WebhookMetrics metrics) {
+        this.propertiesRegistry = propertiesRegistry;
         this.metrics = metrics;
     }
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         return !"POST".equals(request.getMethod())
-                || !"/v1/webhooks/simpsp".equals(request.getServletPath());
+                || !request.getServletPath().matches("/v1/webhooks/[a-z0-9_-]+");
     }
 
     @Override
@@ -43,8 +43,15 @@ public class WebhookRequestSizeFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain filterChain
     ) throws ServletException, IOException {
-        byte[] body = request.getInputStream().readNBytes(properties.getMaxBodySize() + 1);
-        if (body.length > properties.getMaxBodySize()) {
+        int maxBodySize = propertiesRegistry.find(request.getServletPath().substring("/v1/webhooks/".length()))
+                .map(WebhookPropertiesRegistry.WebhookConfig::maxBodySize)
+                .orElse(0);
+        if (maxBodySize == 0) {
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        byte[] body = request.getInputStream().readNBytes(maxBodySize + 1);
+        if (body.length > maxBodySize) {
             metrics.rejected("body_size");
             writeRejection(response, HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, "body_too_large");
             return;
